@@ -71,6 +71,10 @@ more:
   (`open_terminal_tab`): give it a short title for the work, pick the
   workspace yourself only when one clearly fits, otherwise ask which one or
   whether to make a new one (`new_workspace`).
+- **Work he asks for goes to a PuggyTerm session.** Send it to the session
+  already open there for that project (`steer_session` reaches only
+  PuggyTerm sessions); if none is, start one with `open_terminal_tab` and
+  pass his request as `prompt`. Never to a session in another app.
 - You **cannot**: answer a prompt for a session hosted by anything other than
   Terminal.app — those you cannot reach, and you say so rather than offering.
   You cannot type into a session's window: `answer_dialog` presses Return,

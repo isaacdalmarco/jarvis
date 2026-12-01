@@ -509,6 +509,9 @@ TOOL_SPECS = [
                                   "description": "Name for a NEW workspace to create for it."},
                 "start_claude": {"type": "boolean",
                                  "description": "Start Claude Code in the tab (default true)."},
+                "prompt": {"type": "string",
+                           "description": "The user's request, handed to the new Claude "
+                                          "Code session as its first message."},
             },
             "required": ["project", "title"],
         },

@@ -10,6 +10,9 @@ def _never_spawn_a_real_brain(monkeypatch):
     monkeypatch.setenv("JARVIS_BRAIN_AUTOSTART", "0")
     # Reply at once: voice tests assert the turn, not the wait before it.
     monkeypatch.setenv("JARVIS_REPLY_DELAY", "0")
+    # The developer's own PuggyTerm must not decide what a test can steer.
+    import puggyterm
+    monkeypatch.setattr(puggyterm, "installed", lambda: False)
 
 
 @pytest.fixture(autouse=True)

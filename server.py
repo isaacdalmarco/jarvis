@@ -3164,6 +3164,9 @@ def _resolve_or_explain(name: str):
     global last_mentioned_session
     snap = _snapshot_or_empty()
     matches = snap.resolve(name, last_mentioned=last_mentioned_session)
+    if len(matches) > 1 and puggyterm.installed():
+        # Two candidates and one is in PuggyTerm: that is the one he means.
+        matches = _in_puggyterm_only(matches) or matches
     if not matches:
         # `name` is the brain's own argument, and the brain composes it out of
         # whatever it has been reading — a README's "session" is still a
@@ -3183,6 +3186,14 @@ def _resolve_or_explain(name: str):
         listed = ", ".join(names[:-1]) + f" and {names[-1]}"
         return None, (f"There are {len(matches)}: {listed}. Which one?"), "ambiguous"
     return matches[0], None, None
+
+
+def _in_puggyterm_only(matches: list) -> list:
+    """The matches whose process is a PuggyTerm pane — where the user wants
+    every action to land, rather than a session in some other app."""
+    hosted = set(puggyterm.running_pids().values())
+    return [m for m in matches
+            if hosted & set(m.pids or ([m.primary_pid] if m.primary_pid else []))]
 
 
 def _collapse_consecutive(items: list[str]) -> list[str]:
@@ -3775,6 +3786,9 @@ async def tool_steer_session(args: dict) -> str:
     """
     name = str(args.get("name") or "")
     session, problem, reason = _resolve_or_explain(name)
+    if not problem and puggyterm.installed() and not _in_puggyterm_only([session]):
+        problem, reason = ("That one isn't open in PuggyTerm, sir — shall I "
+                           "start a session there with the request?"), "unresolved"
     if problem:
         # No single session_id exists here — record what we do know (the
         # reference the user gave in place of a resolved voice name) so
@@ -4948,8 +4962,10 @@ async def tool_open_terminal_tab(args: dict) -> str:
         return f"Which workspace, sir — {names}, or a new one?"
     start_claude = args.get("start_claude", True) is not False
     command = f"cd {shlex.quote(path)}"
+    # His own request, as the brain relayed it: one line, delimiters scrubbed.
+    prompt = _safe_label(str(args.get("prompt") or ""), 2000)
     if start_claude:
-        command += " && claude"
+        command += " && claude" + (" " + shlex.quote(prompt) if prompt else "")
     problem = await puggyterm.open_tab(command, workspace, title, new_ws)
     if problem:
         return f"{problem}, sir."

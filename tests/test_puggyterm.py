@@ -21,3 +21,13 @@ def test_typed_command_is_escaped_for_applescript():
     script = puggyterm.open_tab_script('echo "hi" \\ there', "Jarvis")
     assert 'keystroke "echo \\"hi\\" \\\\ there"' in script
     assert 'keystroke "Jarvis"' in script
+
+
+def test_only_sessions_running_in_a_puggyterm_pane_are_kept(monkeypatch):
+    import server
+    from types import SimpleNamespace as S
+    monkeypatch.setattr(puggyterm, "running_pids", lambda: {2: 111})
+    inside = S(pids=[111], primary_pid=111)
+    elsewhere = S(pids=[222], primary_pid=222)
+    assert server._in_puggyterm_only([inside, elsewhere]) == [inside]
+    assert server._in_puggyterm_only([elsewhere]) == []

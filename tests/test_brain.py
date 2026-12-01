@@ -1026,3 +1026,20 @@ def test_context_dirs_are_written_for_the_persona_to_import(tmp_path):
     b.write_context()
     assert "Deploys go through the staging branch." in (cfg.home / "CONTEXT.md").read_text()
     assert "Deploys go through" not in b.launch_prompt()
+
+
+def test_the_window_is_the_last_api_call_not_the_turns_sum(tmp_path):
+    """`result.usage` sums every API call in a turn. Counting that as the
+    window rotated the brain (and dropped the conversation) every few turns."""
+    import brain
+    b = brain.Brain(_config(tmp_path))
+    proc = object()
+    b._proc = proc
+    t = brain._Turn("user", None, proc=proc)
+    b._inflight = t
+    for n in (1486, 4309, 10026):
+        b._handle({"type": "assistant", "message": {"content": [],
+                   "usage": {"input_tokens": 2, "cache_read_input_tokens": n - 2}}}, proc)
+    b._handle({"type": "result", "subtype": "success",
+               "usage": {"input_tokens": 6, "cache_read_input_tokens": 15815}}, proc)
+    assert t.context_tokens() == 10026

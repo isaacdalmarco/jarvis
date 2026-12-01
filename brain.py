@@ -364,6 +364,7 @@ class _Turn:
         self.parts: list[str] = []
         self.tools: list[str] = []
         self.usage: dict = {}
+        self.last_call_usage: dict = {}
         self.assistant_text: list[str] = []   # text blocks from assistant events (errors arrive here)
         # Set the moment anything JARVIS did not write enters this turn's
         # context, either by a WEB_CONTENT_TOOLS tool_use or by one of his own
@@ -398,7 +399,12 @@ class _Turn:
         assistant compacted so often. The window is the same size either
         way; only the billing column changed.
         """
-        u = self.usage
+        # The LAST API call's usage, not the result's: `result.usage` sums
+        # every call in the turn, so a turn with two tool calls on a 60k
+        # window read as 180k and rotated the brain — and its memory of the
+        # conversation — every two or three turns. Measured against `claude`
+        # 2.1.333: three calls of 1.5k, 4.3k and 10.0k; result said 15.8k.
+        u = self.last_call_usage or self.usage
         return u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0)
 
     def result(self, rate_limit: Optional[dict]) -> TurnResult:
@@ -1174,6 +1180,12 @@ class Brain:
                         except Exception as e:
                             log.warning(f"delta listener failed: {e}")
         elif kind == "assistant" and t is not None:
+            # Each API call in the turn reports its own usage here; the
+            # `result` event's usage is their SUM. The last call's is the
+            # window as it actually stands.
+            call_usage = (ev.get("message") or {}).get("usage")
+            if isinstance(call_usage, dict) and call_usage:
+                t.last_call_usage = call_usage
             for block in (ev.get("message") or {}).get("content") or []:
                 if not isinstance(block, dict):
                     continue

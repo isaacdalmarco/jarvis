@@ -101,6 +101,7 @@ def connections_seed_path() -> Path:
 # crash: it silently marks that release's users "edited", and they receive no
 # further improvement.
 KNOWN_TEMPLATE_HASHES = frozenset({
+    "2873777e8f355437c549acd6dbbad32ef11a9caf622bb54157c00e3daddd790c",  # no narrating the process
     "9094b8a16f15094c9ff4b730894fb6b7a81583aebcca447c6c94f6144d3bbe51",  # PuggyTerm terminal, CONTEXT.md
     "fa669514729ae29315c5b40a29587cc48e0636bf88b2e1e466ad21f3cfa0398a",  # brain home under JARVIS_DATA_DIR
     "05e770673312b589529b570f63ec49167eb901d0363642040bef11411ed5ae43",  # announce what needs you now

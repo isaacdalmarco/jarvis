@@ -93,6 +93,12 @@ declare const webkitSpeechRecognition: any;
  * live and the recogniser is the problem — which is exactly the case that
  * used to be invisible.
  */
+export const MIC_CONSTRAINTS: MediaTrackConstraints = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+};
+
 export function createMicMonitor(
   onLevel: (level: number) => void,
   onEvent: (event: string) => void
@@ -101,7 +107,13 @@ export function createMicMonitor(
   let lastResultAt = Date.now();
   let complainedAt = 0;
 
-  navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+  // Asked for explicitly rather than trusted to the default. This stream only
+  // MEASURES the level: SpeechRecognition opens its own capture inside
+  // Chrome, which these constraints do not reach, so they keep the meter
+  // honest (JARVIS's own playback cancelled out of it) and do nothing for
+  // what the recogniser hears. Echo that reaches the recogniser is
+  // speech.py's echo rejection, or JARVIS_MUTE_MIC_DURING_SPEECH.
+  navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS }).then((stream) => {
     const ctx = new AudioContext();
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();

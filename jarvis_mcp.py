@@ -545,6 +545,48 @@ TOOL_SPECS = [
                         "required": ["note"]},
     },
     {
+        "name": "github_read",
+        "description": (
+            "Read GitHub with the gh CLI, as the user: pull requests and issues "
+            "of a project's repository (list, view one with its body/comments/"
+            "checks status, or its CI checks), his own open PRs (my_prs), and "
+            "PRs waiting on his review (review_requests)."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "what": {"type": "string", "enum": ["pr_list", "pr_view", "pr_checks",
+                         "issue_list", "issue_view", "my_prs", "review_requests"]},
+                "project": {"type": "string",
+                            "description": "The project whose repository it is "
+                                           "(not needed for my_prs / review_requests)."},
+                "number": {"type": "integer", "description": "PR or issue number."},
+            },
+            "required": ["what"],
+        },
+    },
+    {
+        "name": "github_act",
+        "description": (
+            "Act on a pull request with the gh CLI, as the user: comment, "
+            "approve, request changes, or merge. These are public and merge "
+            "cannot be undone: say exactly what you will do and get his yes "
+            "first, in the turn before, every time."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string",
+                           "enum": ["comment", "approve", "request_changes", "merge"]},
+                "project": {"type": "string"},
+                "number": {"type": "integer"},
+                "body": {"type": "string",
+                         "description": "The comment or review text, in his words."},
+                "method": {"type": "string", "enum": ["squash", "merge", "rebase"],
+                           "description": "Merge method (default squash)."},
+            },
+            "required": ["action", "project", "number"],
+        },
+    },
+    {
         "name": "enable_session_inbox",
         "description": (
             "Set the user's Claude Code sessions to accept messages from you "

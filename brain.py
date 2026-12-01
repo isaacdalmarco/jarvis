@@ -63,6 +63,8 @@ ALLOWED_TOOLS = [
     "mcp__jarvis__pending_items",
     "mcp__jarvis__resolve_pending",
     "mcp__jarvis__add_pending",
+    "mcp__jarvis__github_read",
+    "mcp__jarvis__github_act",
     "mcp__jarvis__read_page",
     "mcp__jarvis__look_at_page",
     "mcp__jarvis__what_is_on_screen",

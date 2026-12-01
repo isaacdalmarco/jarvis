@@ -101,6 +101,7 @@ def connections_seed_path() -> Path:
 # crash: it silently marks that release's users "edited", and they receive no
 # further improvement.
 KNOWN_TEMPLATE_HASHES = frozenset({
+    "a01a5587bb6f2e0f286edce0d3a9abf3d8f59cfdb4e0147fcc1a56b45933cae5",  # GitHub via gh
     "065158cc465c50126d246752c96fd46590c326fe248d4fc75d7916f9072b3fd6",  # notification log, read/pending
     "4e1db3db22989d22b3b06bf7b3b176b0b26169da7c57cd134cc11a4e4680b22b",  # pending list
     "87f01e95e8f1dc12f8a1067e1d3460899879db898f7e2fad798d6bacbe8640d7",  # work goes to PuggyTerm sessions

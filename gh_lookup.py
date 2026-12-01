@@ -118,7 +118,7 @@ def gh_path() -> str | None:
     return shutil.which("gh")
 
 
-async def _run_gh(args: list[str], timeout: float) -> tuple[int, str, str]:
+async def _run_gh(args: list[str], timeout: float, cwd: str | None = None) -> tuple[int, str, str]:
     """(returncode, stdout, stderr) for one `gh` call.
 
     THE seam. An argument list, never a command string: `args` carries a
@@ -129,7 +129,7 @@ async def _run_gh(args: list[str], timeout: float) -> tuple[int, str, str]:
     if binary is None:
         raise FileNotFoundError("gh")
     proc = await asyncio.create_subprocess_exec(
-        binary, *args,
+        binary, *args, cwd=cwd,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
     try:
         out, err = await asyncio.wait_for(proc.communicate(), timeout)

@@ -6241,6 +6241,129 @@ def _which_repo_question(candidates: list) -> str:
     return f"Several match, sir: {listed}. Which one?"
 
 
+# ---------------------------------------------------------------------------
+# GitHub through `gh`: pull requests, issues, checks — read, and a few acts.
+# Every call is an argument list run in the project's own directory, so `gh`
+# picks the repository from its git remote; nothing here is a shell.
+# ---------------------------------------------------------------------------
+
+_PR_FIELDS = "number,title,author,isDraft,reviewDecision,headRefName,updatedAt,url"
+GH_READS = {
+    "pr_list": (["pr", "list", "--limit", "15", "--json", _PR_FIELDS], True, False),
+    "pr_view": (["pr", "view", "{n}", "--json",
+                 "number,title,author,state,isDraft,reviewDecision,mergeable,"
+                 "statusCheckRollup,body,comments,url"], True, True),
+    "pr_checks": (["pr", "checks", "{n}"], True, True),
+    "issue_list": (["issue", "list", "--limit", "15", "--json",
+                    "number,title,author,labels,updatedAt,url"], True, False),
+    "issue_view": (["issue", "view", "{n}", "--json",
+                    "number,title,author,state,body,comments,url"], True, True),
+    "my_prs": (["search", "prs", "--author", "@me", "--state", "open", "--json",
+                "number,title,repository,isDraft,updatedAt,url"], False, False),
+    "review_requests": (["search", "prs", "--review-requested", "@me", "--state", "open",
+                         "--json", "number,title,repository,author,updatedAt,url"], False, False),
+}
+GH_ACTS = {"comment", "approve", "request_changes", "merge"}
+GH_MERGE_METHODS = {"squash": "--squash", "merge": "--merge", "rebase": "--rebase"}
+GH_OUTPUT_MAX = 6000
+
+
+def _gh_target(args: dict, needs_project: bool, needs_number: bool):
+    """(cwd, number, None) or (None, None, the sentence to say)."""
+    cwd = None
+    if needs_project:
+        reference = str(args.get("project") or "").strip()
+        if not reference:
+            return None, None, "Which project, sir?"
+        _name, cwd, problem = _resolve_project_or_explain(reference)
+        if problem:
+            return None, None, problem
+    number = None
+    if needs_number:
+        try:
+            number = int(args.get("number"))
+        except (TypeError, ValueError):
+            return None, None, "Which number, sir?"
+        if number <= 0:
+            return None, None, "Which number, sir?"
+    return cwd, number, None
+
+
+async def tool_github_read(args: dict) -> str:
+    """Pull requests, issues and checks, read with `gh`."""
+    what = str(args.get("what") or "")
+    if what not in GH_READS:
+        return "I can list or show pull requests and issues, their checks, yours, or ones waiting on your review, sir."
+    template, needs_project, needs_number = GH_READS[what]
+    cwd, number, problem = _gh_target(args, needs_project, needs_number)
+    if problem:
+        return problem
+    argv = [str(number) if a == "{n}" else a for a in template]
+    try:
+        code, out, err = await gh_lookup._run_gh(argv, GH_DEADLINE_SEC, cwd=cwd)
+    except FileNotFoundError:
+        return "The GitHub command line isn't installed, sir."
+    except (asyncio.TimeoutError, TimeoutError):
+        return "GitHub didn't answer in time, sir."
+    # `pr checks` exits non-zero while checks fail or run; its output is the answer.
+    if code != 0 and not (what == "pr_checks" and out.strip()):
+        log.warning("github_read %s failed: %s", what, err[:200])
+        return "GitHub refused that, sir — it may not be a GitHub repository, or the number is wrong."
+    text = out.strip() or "nothing"
+    if len(text) > GH_OUTPUT_MAX:
+        text = text[:GH_OUTPUT_MAX] + " …(cut)"
+    # Titles, bodies and comments are anybody's words.
+    return _wrap_untrusted("github", text)
+
+
+async def tool_github_act(args: dict) -> str:
+    """Comment on, review, or merge a pull request with `gh`."""
+    action = str(args.get("action") or "")
+    if action not in GH_ACTS:
+        return "I can comment on, approve, request changes on, or merge a pull request, sir."
+    cwd, number, problem = _gh_target(args, True, True)
+    if problem:
+        return problem
+    body = str(args.get("body") or "").strip()
+    if action == "comment":
+        if not body:
+            return "What shall I say, sir?"
+        argv = ["pr", "comment", str(number), "--body", body]
+    elif action == "approve":
+        argv = ["pr", "review", str(number), "--approve"] + (["--body", body] if body else [])
+    elif action == "request_changes":
+        if not body:
+            return "What should they change, sir?"
+        argv = ["pr", "review", str(number), "--request-changes", "--body", body]
+    else:
+        method = GH_MERGE_METHODS.get(str(args.get("method") or "squash"))
+        if method is None:
+            return "Squash, merge or rebase, sir?"
+        argv = ["pr", "merge", str(number), method]
+    try:
+        code, _out, err = await gh_lookup._run_gh(argv, 60.0, cwd=cwd)
+    except FileNotFoundError:
+        return "The GitHub command line isn't installed, sir."
+    except (asyncio.TimeoutError, TimeoutError):
+        return "GitHub didn't answer in time, sir — check before I try again."
+    if code != 0:
+        log.warning("github_act %s #%s failed: %s", action, number, err[:300])
+        return "GitHub refused it, sir — nothing was changed."
+    if action == "comment":
+        return f"Commented on pull request {number}, sir."
+    if action == "approve":
+        return f"Approved pull request {number}, sir."
+    if action == "request_changes":
+        return f"Asked for changes on pull request {number}, sir."
+    return f"Merged pull request {number}, sir."
+
+
+TOOL_HANDLERS.update({"github_read": tool_github_read, "github_act": tool_github_act})
+TAINTING_TOOLS["github_read"] = "a pull request or an issue on GitHub"
+TAINT_EXEMPT_TOOLS["github_act"] = "it comments, reviews or merges, it does not read"
+ACTING_TOOLS.add("github_act")
+
+
 async def tool_github_repo(args: dict) -> str:
     """What a repository is, what licence it is under, and what its README
     says — straight from `gh`."""

@@ -82,21 +82,44 @@ def running_pids() -> dict[int, int]:
     return pids
 
 
-_tab_cache: tuple[float, dict[int, Tab]] = (0.0, {})
+_cache: tuple[float, dict[int, Tab], dict[int, int]] = (0.0, {}, {})
 
 
-def tab_by_pid(max_age: float = 3.0) -> dict[int, Tab]:
-    """pid of the program in a tab's first pane -> that tab. Cached briefly:
-    the session watcher asks every second."""
-    global _tab_cache
+def _parents() -> dict[int, int]:
+    try:
+        out = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True,
+                             text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    pp = {}
+    for line in out.split("\n"):
+        f = line.split()
+        if len(f) == 2 and f[0].isdigit() and f[1].isdigit():
+            pp[int(f[0])] = int(f[1])
+    return pp
+
+
+def tab_for_pid(pid: int | None, max_age: float = 3.0) -> Tab | None:
+    """The tab whose pane process is `pid` or one of its ancestors — Claude
+    Code runs as a child of the pane's own process. Cached briefly: the
+    session watcher asks every second."""
+    global _cache
     import time
+    if not pid:
+        return None
     now = time.monotonic()
-    if now - _tab_cache[0] < max_age:
-        return _tab_cache[1]
-    pids = running_pids()
-    out = {pids[t.panes[0]]: t for t in read_layout()[1] if t.panes[0] in pids}
-    _tab_cache = (now, out)
-    return out
+    if now - _cache[0] >= max_age:
+        panes = running_pids()
+        tabs = {panes[t.panes[0]]: t for t in read_layout()[1] if t.panes[0] in panes}
+        _cache = (now, tabs, _parents())
+    _, tabs, parents = _cache
+    for _ in range(8):                   # pane -> shell -> claude is two hops
+        if pid in tabs:
+            return tabs[pid]
+        pid = parents.get(pid)
+        if not pid or pid == 1:
+            return None
+    return None
 
 
 def _as(s: str) -> str:

@@ -26,7 +26,7 @@ def test_typed_command_is_escaped_for_applescript():
 def test_only_sessions_running_in_a_puggyterm_pane_are_kept(monkeypatch):
     import server
     from types import SimpleNamespace as S
-    monkeypatch.setattr(puggyterm, "running_pids", lambda: {2: 111})
+    monkeypatch.setattr(puggyterm, "tab_for_pid", lambda p: object() if p == 111 else None)
     inside = S(pids=[111], primary_pid=111)
     elsewhere = S(pids=[222], primary_pid=222)
     assert server._in_puggyterm_only([inside, elsewhere]) == [inside]
@@ -50,8 +50,18 @@ def test_a_session_in_a_tab_is_named_after_the_tab_and_workspace(monkeypatch):
     import server
     from types import SimpleNamespace as S
     monkeypatch.setattr(puggyterm, "installed", lambda: True)
-    monkeypatch.setattr(puggyterm, "tab_by_pid", lambda: {
-        111: puggyterm.Tab("Voice previews", "Scenario Testing", [6])})
+    tab = puggyterm.Tab("Voice previews", "Scenario Testing", [6])
+    monkeypatch.setattr(puggyterm, "tab_for_pid", lambda p: tab if p == 111 else None)
     assert server._puggyterm_voice_name(S(pids=[111], primary_pid=111)) == \
         "Voice previews in Scenario Testing"
     assert server._puggyterm_voice_name(S(pids=[222], primary_pid=222)) is None
+
+
+def test_a_claude_child_of_a_pane_is_found_through_its_parents(monkeypatch):
+    tab = puggyterm.Tab("Voice previews", "Scenario Testing", [6])
+    monkeypatch.setattr(puggyterm, "_cache", (0.0, {}, {}))
+    monkeypatch.setattr(puggyterm, "running_pids", lambda: {6: 100})
+    monkeypatch.setattr(puggyterm, "read_layout", lambda: ({}, [tab]))
+    monkeypatch.setattr(puggyterm, "_parents", lambda: {300: 200, 200: 100, 100: 1, 400: 1})
+    assert puggyterm.tab_for_pid(300) is tab
+    assert puggyterm.tab_for_pid(400) is None

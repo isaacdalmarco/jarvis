@@ -1598,8 +1598,8 @@ def _puggyterm_voice_name(session) -> Optional[str]:
     """'<tab title> in <workspace>' for a session running in a PuggyTerm tab."""
     if not puggyterm.installed():
         return None
-    tabs = puggyterm.tab_by_pid()
-    t = next((tabs[p] for p in (session.pids or [session.primary_pid]) if p in tabs), None)
+    t = next(filter(None, (puggyterm.tab_for_pid(p)
+                           for p in (session.pids or [session.primary_pid]))), None)
     if t is None:
         return None
     title = _plain_phrase(t.title, "")
@@ -3293,9 +3293,8 @@ def _resolve_or_explain(name: str):
 def _in_puggyterm_only(matches: list) -> list:
     """The matches whose process is a PuggyTerm pane — where the user wants
     every action to land, rather than a session in some other app."""
-    hosted = set(puggyterm.running_pids().values())
     return [m for m in matches
-            if hosted & set(m.pids or ([m.primary_pid] if m.primary_pid else []))]
+            if any(puggyterm.tab_for_pid(p) for p in (m.pids or [m.primary_pid]))]
 
 
 def _collapse_consecutive(items: list[str]) -> list[str]:
@@ -5012,10 +5011,12 @@ def tool_terminal_tabs(args: dict) -> str:
     if not tabs:
         return "PuggyTerm has no tabs open, sir."
     pids = puggyterm.running_pids()
-    by_pid = {}
+    by_pane = {}                         # first pane id -> the session inside it
     for s in _snapshot_or_empty().sessions:
         for pid in s.pids or ([s.primary_pid] if s.primary_pid else []):
-            by_pid[pid] = s
+            t = puggyterm.tab_for_pid(pid)
+            if t:
+                by_pane[t.panes[0]] = s
     # Every field walled to an ordinary short phrase, so this is a listing
     # the brain can act on in the same turn (pick a workspace, open a tab)
     # rather than untrusted text that locks the turn.
@@ -5023,7 +5024,7 @@ def tool_terminal_tabs(args: dict) -> str:
     for ws in dict.fromkeys(t.workspace for t in tabs):
         lines.append(f"Workspace {_plain_phrase(ws, 'unnamed')}:")
         for t in (t for t in tabs if t.workspace == ws):
-            s = by_pid.get(pids.get(t.panes[0]))
+            s = by_pane.get(t.panes[0])
             if s:
                 what = f"Claude Code, {_state_word(s.state)}"
             elif t.command.startswith("claude"):

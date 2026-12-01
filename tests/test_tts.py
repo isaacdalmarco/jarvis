@@ -108,6 +108,40 @@ async def test_the_tool_says_today_and_what_is_left(monkeypatch):
         return tts.VoiceUsage(today=1540, used=41000, limit=100000, resets_at=None)
 
     monkeypatch.setattr(tts, "usage_today", fake)
+    monkeypatch.setattr(server, "_get_usage_for_period",
+                        lambda secs: {"tts_chars": 1500, "tts_calls": 12})
     out = await server.tool_voice_usage({})
-    assert out == "Voice: 1,540 characters today; 41,000 of 100,000 this period, 59,000 left."
+    assert out == ("I've sent 1,500 characters in 12 requests today, by my own count. "
+                   "ElevenLabs says: 1,540 characters today; 41,000 of 100,000 this period, 59,000 left.")
     assert "voice_usage" not in server.ACTING_TOOLS and "voice_usage" in server.TAINT_EXEMPT_TOOLS
+
+
+
+@pytest.mark.asyncio
+async def test_each_voice_request_logs_its_characters(monkeypatch, tmp_path):
+    import server, tts
+    monkeypatch.setattr(server, "_USAGE_FILE", tmp_path / "usage_log.jsonl")
+
+    async def fake_synth(text, **kw):
+        return tts.SynthResult(b"ID3", 0.1, 0.2)
+
+    monkeypatch.setattr(tts, "synthesize_chunk", fake_synth)
+    await server._synth_for_speech("Good evening, sir.")
+    await server._synth_for_speech("All done.")
+    totals = server._get_usage_for_period(None)
+    assert (totals["tts_calls"], totals["tts_chars"]) == (2, 27)
+
+
+@pytest.mark.asyncio
+async def test_the_local_count_is_said_even_when_the_key_cannot_read_usage(monkeypatch):
+    import server, tts
+    monkeypatch.setattr(server, "ELEVENLABS_API_KEY", "k")
+    monkeypatch.setattr(server, "_get_usage_for_period",
+                        lambda secs: {"tts_chars": 900, "tts_calls": 4})
+
+    async def refused(**kw):
+        return None
+
+    monkeypatch.setattr(tts, "usage_today", refused)
+    out = await server.tool_voice_usage({})
+    assert out.startswith("I've sent 900 characters in 4 requests today")

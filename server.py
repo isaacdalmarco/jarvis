@@ -473,7 +473,7 @@ async def synthesize_speech(text: str) -> Optional[bytes]:
     if r is None:
         return None
     _session_tokens["tts_calls"] += 1
-    _append_usage_entry(0, 0, "tts")
+    _append_usage_entry(0, 0, "tts", chars=len(text))
     return r.audio
 
 
@@ -610,7 +610,7 @@ async def _synth_for_speech(text: str) -> Optional[bytes]:
     if r is None:
         return None
     _session_tokens["tts_calls"] += 1
-    _append_usage_entry(0, 0, "tts")
+    _append_usage_entry(0, 0, "tts", chars=len(text))
     log.debug(f"tts: {len(text)} chars, first byte {r.first_byte_sec:.2f}s, total {r.total_sec:.2f}s")
     return r.audio
 
@@ -1820,8 +1820,10 @@ _session_start = time.time()
 _session_tokens = {"input": 0, "output": 0, "api_calls": 0, "tts_calls": 0}
 
 
-def _append_usage_entry(input_tokens: int, output_tokens: int, call_type: str = "api"):
-    """Append a usage entry with timestamp to the log file."""
+def _append_usage_entry(input_tokens: int, output_tokens: int, call_type: str = "api",
+                        chars: int = 0):
+    """Append a usage entry with timestamp to the log file. `chars` is the
+    text sent to ElevenLabs, which bills by character."""
     try:
         _USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
         import json as _json
@@ -1832,6 +1834,8 @@ def _append_usage_entry(input_tokens: int, output_tokens: int, call_type: str = 
             "input_tokens": input_tokens,
             "output_tokens": output_tokens,
         }
+        if chars:
+            entry["chars"] = chars
         with open(_USAGE_FILE, "a") as f:
             f.write(_json.dumps(entry) + "\n")
     except Exception:
@@ -1841,7 +1845,8 @@ def _append_usage_entry(input_tokens: int, output_tokens: int, call_type: str = 
 def _get_usage_for_period(seconds: float | None = None) -> dict:
     """Sum usage from the log file for a time period. None = all time."""
     import json as _json
-    totals = {"input_tokens": 0, "output_tokens": 0, "api_calls": 0, "tts_calls": 0}
+    totals = {"input_tokens": 0, "output_tokens": 0, "api_calls": 0, "tts_calls": 0,
+              "tts_chars": 0}
     cutoff = (time.time() - seconds) if seconds else 0
     try:
         if _USAGE_FILE.exists():
@@ -1854,6 +1859,7 @@ def _get_usage_for_period(seconds: float | None = None) -> dict:
                     totals["output_tokens"] += entry.get("output_tokens", 0)
                     if entry.get("type") == "tts":
                         totals["tts_calls"] += 1
+                        totals["tts_chars"] += entry.get("chars", 0)
                     else:
                         totals["api_calls"] += 1
     except Exception:
@@ -6526,17 +6532,22 @@ async def tool_voice_usage(args: dict) -> str:
     """ElevenLabs characters used today, and what is left of the period."""
     if not ELEVENLABS_API_KEY:
         return "There's no ElevenLabs key set, sir."
+    midnight = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    mine = _get_usage_for_period(time.time() - midnight.timestamp())
+    sent = (f"I've sent {mine['tts_chars']:,} characters in "
+            f"{mine['tts_calls']:,} requests today, by my own count.")
     u = await tts.usage_today(api_key=ELEVENLABS_API_KEY)
     if u is None:
-        return "ElevenLabs wouldn't tell me, sir — the key may not be allowed to read usage."
+        return (f"{sent} ElevenLabs wouldn't give me its own figures, sir — "
+                f"the key may not be allowed to read usage.")
     left = max(0, u.limit - u.used)
     today = (f"{u.today:,} characters today" if u.today is not None
              else "today's figure isn't available to this key")
     when = ""
     if u.resets_at:
         when = f", resetting {datetime.fromtimestamp(u.resets_at).strftime('%B %d')}"
-    return (f"Voice: {today}; {u.used:,} of {u.limit:,} this period, "
-            f"{left:,} left{when}.")
+    return (f"{sent} ElevenLabs says: {today}; {u.used:,} of {u.limit:,} this "
+            f"period, {left:,} left{when}.")
 
 
 TOOL_HANDLERS["voice_usage"] = tool_voice_usage

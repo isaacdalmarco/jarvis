@@ -4998,23 +4998,25 @@ def tool_terminal_tabs(args: dict) -> str:
     for s in _snapshot_or_empty().sessions:
         for pid in s.pids or ([s.primary_pid] if s.primary_pid else []):
             by_pid[pid] = s
+    # Every field walled to an ordinary short phrase, so this is a listing
+    # the brain can act on in the same turn (pick a workspace, open a tab)
+    # rather than untrusted text that locks the turn.
     lines = []
     for ws in dict.fromkeys(t.workspace for t in tabs):
-        lines.append(f"Workspace {ws}:")
+        lines.append(f"Workspace {_plain_phrase(ws, 'unnamed')}:")
         for t in (t for t in tabs if t.workspace == ws):
             s = by_pid.get(pids.get(t.panes[0]))
             if s:
-                what = f"Claude Code, {_state_word(s.state)} ({s.voice_name or s.roster_name})"
+                what = f"Claude Code, {_state_word(s.state)}"
             elif t.command.startswith("claude"):
                 what = "Claude Code"
             elif t.panes[0] in pids:
                 what = "a program"
             else:
                 what = "a shell"
-            folder = Path(t.cwd).name if t.cwd else "?"
-            lines.append(f"- {t.title or 'untitled'}: {what}, in {folder}")
-    # Tab titles are often written by the agent inside them.
-    return _wrap_untrusted("terminal-tabs", "\n".join(lines))
+            folder = _plain_name(Path(t.cwd).name, "a folder") if t.cwd else "a folder"
+            lines.append(f"- {_plain_phrase(t.title, 'untitled')}: {what}, in {folder}")
+    return "\n".join(lines)
 
 
 async def tool_open_terminal_tab(args: dict) -> str:
@@ -5115,7 +5117,10 @@ TOOL_HANDLERS.update({
     "terminal_tabs": tool_terminal_tabs,
     "open_terminal_tab": tool_open_terminal_tab,
 })
-TAINTING_TOOLS["terminal_tabs"] = "your terminal tabs"
+TAINT_EXEMPT_TOOLS["terminal_tabs"] = (
+    "every field it emits is walled to an ordinary short phrase or name "
+    "(`_plain_phrase` / `_plain_name`), like `list_projects`, and the brain "
+    "must be able to pick a workspace and open a tab in the same turn")
 TAINT_EXEMPT_TOOLS["open_terminal_tab"] = "it opens a tab, it does not read"
 ACTING_TOOLS.add("open_terminal_tab")
 

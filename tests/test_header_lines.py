@@ -590,9 +590,9 @@ EXEMPT = {
         "walls author and channel with `_plain_phrase` before speaking, and "
         "the text only reaches the brain inside the pending list's block"),
     "server.tool_terminal_tabs": (
-        "every foreign field it prints (tab titles, folder names, session "
-        "names) goes into one `_wrap_untrusted` block that is the whole "
-        "return value; titles are often written by the agent in the tab"),
+        "every foreign field it prints is walled: workspace names and tab "
+        "titles through `_plain_phrase`, folder names through `_plain_name`, "
+        "session state through `_state_word`; no free text is passed through"),
     "server.tool_open_terminal_tab": (
         "the project name is a `_project_candidates` key, like "
         "`tool_open_in_terminal`; the workspace printed is matched against "

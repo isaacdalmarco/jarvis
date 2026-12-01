@@ -163,6 +163,8 @@ JARVIS builds**. It is only this repository's own copies that are gone.
 - `ELEVENLABS_API_KEY` (required) — ElevenLabs TTS
 - `ELEVENLABS_VOICE_ID` (optional) — ElevenLabs voice ID
 - `ELEVENLABS_MODEL_ID` (optional, default `eleven_flash_v2_5`) — ElevenLabs model
+- `JARVIS_CONTEXT_DIRS` (optional) — comma-separated directories whose
+  CLAUDE.md is appended to the brain's launch prompt as background
 - `USER_NAME` (optional) — Your name for JARVIS to use
 - `JARVIS_DATA_DIR` (optional) — Where JARVIS writes everything: the SQLite
   database, memory Markdown, usage.json, the tool token. Defaults to `data/`

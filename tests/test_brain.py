@@ -1010,3 +1010,14 @@ async def test_invalid_utf8_line_does_not_kill_the_reader(tmp_path, caplog):
         # this the child outlives the test, keeps pytest's captured stdout,
         # and the suite hangs instead of reporting the failure.
         await _bounded(b.stop(), 20, b, "brain.stop()")
+
+
+def test_context_dirs_put_their_claude_md_in_the_launch_prompt(tmp_path):
+    import brain
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "CLAUDE.md").write_text("Deploys go through the staging branch.")
+    missing = tmp_path / "nowhere"
+    prompt = brain.Brain(_config(tmp_path, context_dirs=[work, missing])).launch_prompt()
+    assert "Deploys go through the staging branch." in prompt
+    assert "Deploys go through" not in _carried(prompt)   # not inside the handover slice

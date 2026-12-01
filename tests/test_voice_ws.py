@@ -286,11 +286,9 @@ def test_a_pause_mid_sentence_is_one_turn_after_the_reply_delay(client, monkeypa
     import time
     monkeypatch.setenv("JARVIS_REPLY_DELAY", "0.4")
     c, server = client
+    server._last_greeting_time = time.time()      # no greeting in the way
     with c.websocket_connect("/ws/voice") as ws:
         ws.receive_json(); ws.receive_json()
-        for m in _drain_until(ws, lambda m: m["type"] == "audio"):   # the greeting
-            if m["type"] == "audio":
-                ws.send_json({"type": "played", "utt": m["utt"], "idx": m["idx"]})
         t0 = time.monotonic()
         ws.send_json({"type": "transcript", "text": "open a session", "isFinal": True})
         ws.send_json({"type": "interim", "text": "in command"})

@@ -2630,6 +2630,12 @@ def _untrusted_content_refusal(tool: str, read_untrusted: bool,
             f"will.")
 
 
+# Readers whose output is often only walled names and states. They taint the
+# turn when — and only when — what they returned holds an untrusted block.
+TAINT_ONLY_WITH_FOREIGN_TEXT = {"list_sessions", "session_detail"}
+_UNTRUSTED_BLOCK_OPEN = "<session-output"
+
+
 def _mark_the_turn_untrusted(tool: str) -> None:
     """Tell the brain this turn now holds somebody else's words, and whose.
 
@@ -2724,7 +2730,13 @@ async def internal_tool(request: Request):
     # The turn now holds whatever that tool brought back. Marked HERE, once,
     # rather than in each handler: a reader added later cannot forget, and
     # `TAINTING_TOOLS` is then the entire decision, in one readable place.
-    _mark_the_turn_untrusted(tool)
+    # The session readers are the one refinement: they taint only when they
+    # actually returned somebody else's words (an untrusted block). A roster
+    # of walled names and states is what "find the session he named, then
+    # message it" needs, and it carries no foreign text to act on.
+    if not (tool in TAINT_ONLY_WITH_FOREIGN_TEXT
+            and _UNTRUSTED_BLOCK_OPEN not in str(getattr(result, "text", result))):
+        _mark_the_turn_untrusted(tool)
     if isinstance(result, ToolImage):
         return _tool_reply(
             True, result.text,

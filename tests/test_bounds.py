@@ -163,7 +163,7 @@ def test_every_settable_key_is_bounded(server):
 
 
 def test_a_name_is_bounded_more_tightly_than_a_key(server):
-    """A Fish Audio key is sixty-odd characters of opaque token. A NAME is a
+    """A ElevenLabs key is sixty-odd characters of opaque token. A NAME is a
     name — and it is the one that is spliced into the brain's system prompt
     (`brain.launch_prompt`: "The user's name is {…}") with nothing around
     it, so it is the one that must not be a paragraph."""
@@ -185,13 +185,13 @@ def test_a_control_character_is_refused(server):
 
 def test_the_ordinary_settings_still_save(server):
     for key, value in (("USER_NAME", "Tony"), ("HONORIFIC", "sir"),
-                       ("FISH_VOICE_ID", "b545c585f4d491a"),
-                       ("FISH_API_KEY", "x" * 64)):
+                       ("ELEVENLABS_VOICE_ID", "b545c585f4d491a"),
+                       ("ELEVENLABS_API_KEY", "x" * 64)):
         assert server._env_value_problem(key, value) is None, key
         server._write_env_key(key, value)
     _, parsed = server._read_env()
     assert parsed["USER_NAME"] == "Tony"
-    assert parsed["FISH_API_KEY"] == "x" * 64
+    assert parsed["ELEVENLABS_API_KEY"] == "x" * 64
 
 
 def test_the_route_refuses_rather_than_saving_half(server):

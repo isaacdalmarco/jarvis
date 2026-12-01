@@ -14,8 +14,8 @@ interface StatusResponse {
   server_port: number;
   uptime_seconds: number;
   env_keys_set: {
-    fish_audio: boolean;
-    fish_voice_id: boolean;
+    elevenlabs: boolean;
+    elevenlabs_voice_id: boolean;
     user_name: string;
   };
 }
@@ -32,7 +32,7 @@ interface PreferencesResponse {
 let panelEl: HTMLElement | null = null;
 let isOpen = false;
 let isFirstTimeSetup = false;
-let setupStep = 0; // 0=fish, 1=name, 2=done
+let setupStep = 0; // 0=elevenlabs, 1=name, 2=done
 
 // ---------------------------------------------------------------------------
 // API helpers
@@ -76,18 +76,18 @@ function buildPanelHTML(): string {
           <h3>API Keys</h3>
 
           <div class="settings-field">
-            <label>Fish Audio API Key</label>
+            <label>ElevenLabs API Key</label>
             <div class="settings-input-row">
-              <input type="password" id="input-fish-key" placeholder="Fish Audio key..." />
-              <button class="settings-btn" id="btn-test-fish">Test</button>
-              <span class="status-dot" id="status-fish"></span>
+              <input type="password" id="input-elevenlabs-key" placeholder="ElevenLabs key..." />
+              <button class="settings-btn" id="btn-test-elevenlabs">Test</button>
+              <span class="status-dot" id="status-elevenlabs"></span>
             </div>
           </div>
 
           <div class="settings-field">
-            <label>Fish Voice ID</label>
+            <label>ElevenLabs Voice ID</label>
             <div class="settings-input-row">
-              <input type="text" id="input-fish-voice-id" placeholder="612b878b113047d9a770c069c8b4fdfe" />
+              <input type="text" id="input-elevenlabs-voice-id" placeholder="JBFqnCBsd6RMkjVDRZzb" />
               <button class="settings-btn" id="btn-save-voice-id">Save</button>
             </div>
           </div>
@@ -189,7 +189,7 @@ async function loadStatus() {
     if (serverDetail) serverDetail.textContent = `port ${status.server_port} | up ${formatUptime(status.uptime_seconds)}`;
 
     // API key status dots
-    setDotStatus("status-fish", status.env_keys_set.fish_audio ? "green" : "red");
+    setDotStatus("status-elevenlabs", status.env_keys_set.elevenlabs ? "green" : "red");
 
     // System info
     const portEl = document.getElementById("sysinfo-port");
@@ -200,13 +200,13 @@ async function loadStatus() {
     return status;
   } catch (e) {
     console.error("[settings] failed to load status:", e);
-    // EVERY dot, not just the server's. The CLI and Fish dots are drawn from
+    // EVERY dot, not just the server's. The CLI and ElevenLabs dots are drawn from
     // fields of the answer that never arrived, so leaving them green states
     // as fact something this call failed to find out. "off" is the absence
     // of a reading, which is what we have.
     setDotStatus("status-server", "red");
     setDotStatus("status-claude-cli", "off");
-    setDotStatus("status-fish", "off");
+    setDotStatus("status-elevenlabs", "off");
     const serverDetail = document.getElementById("status-server-detail");
     if (serverDetail) serverDetail.textContent = "no answer from the server";
     for (const id of ["sysinfo-port", "sysinfo-uptime"]) {
@@ -236,11 +236,11 @@ function wireEvents() {
 
   // Save keys
   document.getElementById("btn-save-keys")?.addEventListener("click", async () => {
-    const fishKey = (document.getElementById("input-fish-key") as HTMLInputElement).value.trim();
+    const elevenlabsKey = (document.getElementById("input-elevenlabs-key") as HTMLInputElement).value.trim();
 
     let savedAny = false;
-    if (fishKey) {
-      await apiPost("/api/settings/keys", { key_name: "FISH_API_KEY", key_value: fishKey });
+    if (elevenlabsKey) {
+      await apiPost("/api/settings/keys", { key_name: "ELEVENLABS_API_KEY", key_value: elevenlabsKey });
       savedAny = true;
     }
     await loadStatus();
@@ -251,21 +251,21 @@ function wireEvents() {
 
   // Save voice ID
   document.getElementById("btn-save-voice-id")?.addEventListener("click", async () => {
-    const voiceId = (document.getElementById("input-fish-voice-id") as HTMLInputElement).value.trim();
+    const voiceId = (document.getElementById("input-elevenlabs-voice-id") as HTMLInputElement).value.trim();
     if (voiceId) {
-      await apiPost("/api/settings/keys", { key_name: "FISH_VOICE_ID", key_value: voiceId });
+      await apiPost("/api/settings/keys", { key_name: "ELEVENLABS_VOICE_ID", key_value: voiceId });
     }
   });
 
-  // Test Fish
-  document.getElementById("btn-test-fish")?.addEventListener("click", async () => {
-    setDotStatus("status-fish", "yellow");
-    const key = (document.getElementById("input-fish-key") as HTMLInputElement).value.trim();
+  // Test ElevenLabs
+  document.getElementById("btn-test-elevenlabs")?.addEventListener("click", async () => {
+    setDotStatus("status-elevenlabs", "yellow");
+    const key = (document.getElementById("input-elevenlabs-key") as HTMLInputElement).value.trim();
     try {
-      const result = await apiPost<{ valid: boolean; error?: string }>("/api/settings/test-fish", { key_value: key || undefined });
-      setDotStatus("status-fish", result.valid ? "green" : "red");
+      const result = await apiPost<{ valid: boolean; error?: string }>("/api/settings/test-elevenlabs", { key_value: key || undefined });
+      setDotStatus("status-elevenlabs", result.valid ? "green" : "red");
     } catch {
-      setDotStatus("status-fish", "red");
+      setDotStatus("status-elevenlabs", "red");
     }
   });
 
@@ -364,7 +364,7 @@ export async function openSettings() {
   await loadPreferences();
 
   // Check for first-time setup
-  if (status && !status.env_keys_set.fish_audio) {
+  if (status && !status.env_keys_set.elevenlabs) {
     enterSetupMode();
   }
 }
@@ -388,7 +388,7 @@ export function isSettingsOpen(): boolean {
 export async function checkFirstTimeSetup(): Promise<boolean> {
   try {
     const status = await apiGet<StatusResponse>("/api/settings/status");
-    if (!status.env_keys_set.fish_audio) {
+    if (!status.env_keys_set.elevenlabs) {
       openSettings();
       return true;
     }

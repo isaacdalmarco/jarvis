@@ -464,7 +464,7 @@ def test_the_openapi_console_can_be_turned_back_on_for_debugging(monkeypatch,
 
 
 def test_spending_the_users_tts_quota_is_not_a_get(env, monkeypatch):
-    """`/api/tts-test` calls Fish Audio, which costs the user's quota. As a
+    """`/api/tts-test` calls ElevenLabs, which costs the user's quota. As a
     GET it was reachable from any page with an <img> tag, in a loop, and a
     GET is the one method the Origin check cannot cover."""
     c, server, _ = env
@@ -493,7 +493,7 @@ def test_settings_status_is_a_read_and_creates_nothing(env, monkeypatch,
     fake_env = tmp_path / "dotenv" / ".env"
     fake_env.parent.mkdir()
     example = tmp_path / "dotenv" / ".env.example"
-    example.write_text("FISH_API_KEY=your-fish-audio-api-key-here\n")
+    example.write_text("ELEVENLABS_API_KEY=your-elevenlabs-api-key-here\n")
     monkeypatch.setattr(server, "_env_file_path", lambda: fake_env)
     monkeypatch.setattr(server, "_env_example_path", lambda: example)
 

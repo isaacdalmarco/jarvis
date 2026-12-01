@@ -485,10 +485,10 @@ def test_child_env_never_carries_api_credentials(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "tok")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://gateway.example")   # would move the brain off the login
     monkeypatch.setenv("ANTHROPIC_MODEL", "something")
-    monkeypatch.setenv("FISH_API_KEY", "keep")
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "keep")
     env = brain.Brain.child_env()
     assert not any(k.startswith("ANTHROPIC_") for k in env)
-    assert env["FISH_API_KEY"] == "keep"
+    assert env["ELEVENLABS_API_KEY"] == "keep"
 
 
 @pytest.mark.asyncio

@@ -95,9 +95,9 @@ log = logging.getLogger("jarvis")
 # Config
 # ---------------------------------------------------------------------------
 
-FISH_API_KEY = os.getenv("FISH_API_KEY", "")
-FISH_VOICE_ID = os.getenv("FISH_VOICE_ID", "612b878b113047d9a770c069c8b4fdfe")  # JARVIS (MCU)
-FISH_API_URL = "https://api.fish.audio/v1/tts"
+ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
+ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "JBFqnCBsd6RMkjVDRZzb")  # "George", British premade voice
+ELEVENLABS_MODEL_ID = os.getenv("ELEVENLABS_MODEL_ID", tts.DEFAULT_MODEL_ID)
 USER_NAME = os.getenv("USER_NAME", "sir")
 _SKIP_PERMISSIONS = os.getenv("JARVIS_SKIP_PERMISSIONS", "true").lower() not in ("0", "false", "no")
 
@@ -457,39 +457,21 @@ _last_greeting_time: float = 0
 
 
 # ---------------------------------------------------------------------------
-# TTS (Fish Audio)
+# TTS (ElevenLabs)
 # ---------------------------------------------------------------------------
 
 async def synthesize_speech(text: str) -> Optional[bytes]:
-    """Generate speech audio from text using Fish Audio TTS."""
-    if not FISH_API_KEY:
-        log.warning("FISH_API_KEY not set, skipping TTS")
+    """Generate speech audio from text using ElevenLabs TTS."""
+    if not ELEVENLABS_API_KEY:
+        log.warning("ELEVENLABS_API_KEY not set, skipping TTS")
         return None
-
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as http:
-            response = await http.post(
-                FISH_API_URL,
-                headers={
-                    "Authorization": f"Bearer {FISH_API_KEY}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "text": text,
-                    "reference_id": FISH_VOICE_ID,
-                    "format": "mp3",
-                },
-            )
-            if response.status_code == 200:
-                _session_tokens["tts_calls"] += 1
-                _append_usage_entry(0, 0, "tts")
-                return response.content
-            else:
-                log.error(f"TTS error: {response.status_code}")
-                return None
-    except Exception as e:
-        log.error(f"TTS error: {e}")
+    r = await tts.synthesize_chunk(text, api_key=ELEVENLABS_API_KEY, voice_id=ELEVENLABS_VOICE_ID,
+                                   model_id=ELEVENLABS_MODEL_ID)
+    if r is None:
         return None
+    _session_tokens["tts_calls"] += 1
+    _append_usage_entry(0, 0, "tts")
+    return r.audio
 
 
 # ---------------------------------------------------------------------------
@@ -611,7 +593,8 @@ async def _voice_emit(msg: dict) -> None:
 
 
 async def _synth_for_speech(text: str) -> Optional[bytes]:
-    r = await tts.synthesize_chunk(text, api_key=FISH_API_KEY, voice_id=FISH_VOICE_ID, client=_tts_client)
+    r = await tts.synthesize_chunk(text, api_key=ELEVENLABS_API_KEY, voice_id=ELEVENLABS_VOICE_ID,
+                                 model_id=ELEVENLABS_MODEL_ID, client=_tts_client)
     if r is None:
         return None
     _session_tokens["tts_calls"] += 1
@@ -1856,7 +1839,7 @@ async def health():
 async def tts_test():
     """Generate a test audio clip for debugging.
 
-    A POST, not a GET, because it spends the user's Fish Audio quota — and a
+    A POST, not a GET, because it spends the user's ElevenLabs quota — and a
     GET is the one method OriginGuard cannot cover, so as a GET this was an
     <img> tag on any page the user visited, in a loop.
     """
@@ -5347,7 +5330,7 @@ REPO_SENSITIVE_REFUSAL = ("That's a private file, sir — credentials and keys "
 # Containment and the sensitive-file wall are unchanged and get this for
 # free — every path still goes through `repo_read.resolve_within`, so
 # JARVIS's own `.env` is refused exactly as any other project's is. That is
-# not incidental: his .env holds the Fish API key.
+# not incidental: his .env holds the ElevenLabs API key.
 
 JARVIS_SELF_NAME = "JARVIS"
 
@@ -6701,7 +6684,7 @@ async def voice_handler(ws: WebSocket):
 # endpoint that can replace JARVIS's brain with /tmp/evil and then ask for
 # a restart.
 SETTABLE_ENV_KEYS = frozenset({
-    "FISH_API_KEY", "FISH_VOICE_ID", "USER_NAME", "HONORIFIC",
+    "ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID", "USER_NAME", "HONORIFIC",
 })
 
 # A value may not carry anything that ends the line it is written on.
@@ -6726,7 +6709,7 @@ SETTABLE_ENV_KEYS = frozenset({
 # through `.env`, and into the brain — a paragraph of somebody's choosing
 # standing in the system prompt as JARVIS's own words.
 #
-# So two bounds, because the keys are two kinds of thing. A Fish Audio key is
+# So two bounds, because the keys are two kinds of thing. An ElevenLabs key is
 # an opaque token and needs room; a NAME is a name. Neither needs a thousand
 # characters, and the name — the one that reaches the prompt — gets the
 # tighter one. Held against SETTABLE_ENV_KEYS itself by tests/test_bounds.py,
@@ -6848,17 +6831,18 @@ async def api_settings_keys(body: KeyUpdate):
         return JSONResponse({"success": False, "error": str(e)}, status_code=400)
     return {"success": True}
 
-@app.post("/api/settings/test-fish")
-async def api_test_fish(body: KeyTest):
-    key = body.key_value or os.getenv("FISH_API_KEY", "")
+@app.post("/api/settings/test-elevenlabs")
+async def api_test_elevenlabs(body: KeyTest):
+    key = body.key_value or os.getenv("ELEVENLABS_API_KEY", "")
     if not key:
         return {"valid": False, "error": "No key provided"}
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(
-                "https://api.fish.audio/v1/tts",
-                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json={"text": "test", "reference_id": FISH_VOICE_ID},
+                tts.ELEVENLABS_TTS_URL.format(voice_id=ELEVENLABS_VOICE_ID),
+                params={"output_format": tts.OUTPUT_FORMAT},
+                headers={"xi-api-key": key, "Content-Type": "application/json"},
+                json={"text": "test", "model_id": ELEVENLABS_MODEL_ID},
             )
             if resp.status_code in (200, 201):
                 return {"valid": True}
@@ -6879,8 +6863,8 @@ async def api_settings_status():
         "server_port": 8340,
         "uptime_seconds": int(time.time() - _session_start),
         "env_keys_set": {
-            "fish_audio": bool(env_dict.get("FISH_API_KEY", "").strip() and env_dict.get("FISH_API_KEY", "") != "your-fish-audio-api-key-here"),
-            "fish_voice_id": bool(env_dict.get("FISH_VOICE_ID", "").strip()),
+            "elevenlabs": bool(env_dict.get("ELEVENLABS_API_KEY", "").strip() and env_dict.get("ELEVENLABS_API_KEY", "") != "your-elevenlabs-api-key-here"),
+            "elevenlabs_voice_id": bool(env_dict.get("ELEVENLABS_VOICE_ID", "").strip()),
             "user_name": env_dict.get("USER_NAME", ""),
         },
     }

@@ -92,12 +92,12 @@ does not follow the app there. Move it to `/Applications` and relaunch.
 error `-1728` / "not allowed assistive access") without ever triggering the
 permission prompt itself, and its remedy text carries this same guidance.
 
-## `FISH_API_KEY` is genuinely required — there is no fallback voice
+## `ELEVENLABS_API_KEY` is genuinely required — there is no fallback voice
 
-`tts.py` calls the Fish Audio API directly; if the key is missing or empty,
+`tts.py` calls the ElevenLabs API directly; if the key is missing or empty,
 `synthesize_chunk` simply returns `None` — no error, no local TTS, no
 built-in voice of any kind. Without a real key from
-[fish.audio](https://fish.audio/), JARVIS has no voice at all, which reads
+[elevenlabs.io](https://elevenlabs.io/), JARVIS has no voice at all, which reads
 to a new user as "it's just broken." This is the one piece of setup that
 cannot be skipped or worked around.
 

@@ -5,7 +5,7 @@ Every one of these has already bitten this project: `claude` missing or too
 old, not logged in (the voice brain runs on the user's *subscription*, never
 an API key -- see brain.py's SCRUBBED_ENV_PREFIXES), `crossSessionInbound`
 not accepting steers into other sessions, `osascript` lacking Accessibility
-so `answer_dialog`'s keystroke fails, and no Fish Audio key at all.
+so `answer_dialog`'s keystroke fails, and no ElevenLabs key at all.
 
 This module only *observes*. Nothing here writes a file, changes a setting,
 or grants a permission -- see `_check_cross_session_inbound_sync`'s
@@ -439,15 +439,15 @@ def _check_screen_recording_sync() -> Check:
     )
 
 
-def _check_fish_api_key_sync() -> Check:
-    """FISH_API_KEY must be set or JARVIS has no voice."""
-    if os.environ.get("FISH_API_KEY"):
-        return Check(name="fish_api_key", status=STATUS_OK, message="FISH_API_KEY is set.")
+def _check_elevenlabs_api_key_sync() -> Check:
+    """ELEVENLABS_API_KEY must be set or JARVIS has no voice."""
+    if os.environ.get("ELEVENLABS_API_KEY"):
+        return Check(name="elevenlabs_api_key", status=STATUS_OK, message="ELEVENLABS_API_KEY is set.")
     return Check(
-        name="fish_api_key",
+        name="elevenlabs_api_key",
         status=STATUS_FAIL,
-        message="FISH_API_KEY is not set.",
-        remedy="Get a Fish Audio API key from fish.audio and set FISH_API_KEY in .env.",
+        message="ELEVENLABS_API_KEY is not set.",
+        remedy="Get a ElevenLabs API key from elevenlabs.io and set ELEVENLABS_API_KEY in .env.",
     )
 
 
@@ -627,7 +627,7 @@ def enable_cross_session_inbound() -> tuple[bool, str]:
 # ── running them all ─────────────────────────────────────────────────────
 
 _ASYNC_CHECKS = (_check_claude_cli, _check_claude_login, _check_accessibility)
-_SYNC_CHECKS = (_check_fish_api_key_sync, _check_anthropic_key_leftover_sync,
+_SYNC_CHECKS = (_check_elevenlabs_api_key_sync, _check_anthropic_key_leftover_sync,
                 _check_cross_session_inbound_sync, _check_screen_recording_sync)
 
 
@@ -693,8 +693,8 @@ def _phrase_for(check: Check) -> str:
         if "not been granted" in msg:
             return "I don't have Screen Recording permission"
         return "Screen Recording couldn't be checked"
-    if name == "fish_api_key":
-        return "I have no Fish Audio key"
+    if name == "elevenlabs_api_key":
+        return "I have no ElevenLabs key"
     if name == "anthropic_key_leftover":
         return "there's a leftover Anthropic API key in the environment"
     if name == "cross_session_inbound":

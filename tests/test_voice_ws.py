@@ -35,7 +35,7 @@ class FakeBrain:
 def client(monkeypatch, tmp_path):
     monkeypatch.setenv("JARVIS_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-used")
-    monkeypatch.setenv("FISH_API_KEY", "fish-test")
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "fish-test")
     import data_paths
     importlib.reload(data_paths)
     import run_store

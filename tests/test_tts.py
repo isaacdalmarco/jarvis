@@ -13,22 +13,21 @@ def _client(handler):
 
 
 @pytest.mark.asyncio
-async def test_sends_balanced_latency_and_assembles_stream():
+async def test_sends_elevenlabs_request_and_assembles_stream():
     import tts
     seen = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["url"] = str(request.url)
-        seen["auth"] = request.headers.get("authorization")
+        seen["auth"] = request.headers.get("xi-api-key")
         seen["body"] = json.loads(request.content)
         return httpx.Response(200, content=b"ID3" + b"\x00" * 100)
 
     async with _client(handler) as c:
         r = await tts.synthesize_chunk("Good evening, sir.", api_key="k", voice_id="v", client=c)
-    assert seen["url"] == tts.FISH_TTS_URL
-    assert seen["auth"] == "Bearer k"
-    assert seen["body"] == {"text": "Good evening, sir.", "reference_id": "v",
-                            "format": "mp3", "mp3_bitrate": 128, "latency": "balanced"}
+    assert seen["url"] == "https://api.elevenlabs.io/v1/text-to-speech/v/stream?output_format=mp3_44100_128"
+    assert seen["auth"] == "k"
+    assert seen["body"] == {"text": "Good evening, sir.", "model_id": tts.DEFAULT_MODEL_ID}
     assert r is not None and r.audio.startswith(b"ID3") and len(r.audio) == 103
     assert r.first_byte_sec >= 0 and r.total_sec >= r.first_byte_sec
 

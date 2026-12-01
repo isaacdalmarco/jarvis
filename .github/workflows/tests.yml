@@ -10,7 +10,7 @@
 # The suite needs: Python 3.11+ (the code uses `X | None` at runtime; 3.9,
 # which macOS ships as `python3`, dies at import), Node for the frontend
 # build that tests/test_dashboard_page.py drives, and Playwright's Chromium
-# for the same test plus read_page / look_at_page. It does NOT need a Fish
+# for the same test plus read_page / look_at_page. It does NOT need an ElevenLabs
 # Audio key, a Claude login, or the network: `pytest.ini` deselects the nine
 # browser-integration tests, and everything else runs offline.
 

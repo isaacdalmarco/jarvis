@@ -381,17 +381,17 @@ def test_the_startup_check_never_takes_a_picture(monkeypatch):
     assert preflight._check_screen_recording_sync().status == STATUS_OK
 
 
-# --- FISH_API_KEY -------------------------------------------------------------
+# --- ELEVENLABS_API_KEY -------------------------------------------------------------
 
-def test_fish_api_key_present(monkeypatch):
-    monkeypatch.setenv("FISH_API_KEY", "sk-fish-abc123")
-    check = preflight._check_fish_api_key_sync()
+def test_elevenlabs_api_key_present(monkeypatch):
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "sk-elevenlabs-abc123")
+    check = preflight._check_elevenlabs_api_key_sync()
     assert check.status == STATUS_OK
 
 
-def test_fish_api_key_absent(monkeypatch):
-    monkeypatch.delenv("FISH_API_KEY", raising=False)
-    check = preflight._check_fish_api_key_sync()
+def test_elevenlabs_api_key_absent(monkeypatch):
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    check = preflight._check_elevenlabs_api_key_sync()
     assert check.status == STATUS_FAIL
     assert check.remedy
 
@@ -516,14 +516,14 @@ async def test_run_checks_never_raises_even_with_a_broken_check(monkeypatch):
 async def test_run_checks_runs_all_registered_checks(monkeypatch):
     monkeypatch.setattr(preflight.shutil, "which", lambda name: None)  # claude missing -> fast fail
     monkeypatch.setattr(preflight.sys, "platform", "linux")  # accessibility skipped -> fast warn
-    monkeypatch.delenv("FISH_API_KEY", raising=False)
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
     monkeypatch.setattr(preflight, "_settings_path", lambda: preflight.Path("/nonexistent/settings.json"))
 
     results = await preflight.run_checks(timeout=1.0)
     names = {c.name for c in results}
     assert names == {
         "claude_cli", "claude_login", "accessibility", "screen_recording",
-        "fish_api_key", "anthropic_key_leftover", "cross_session_inbound",
+        "elevenlabs_api_key", "anthropic_key_leftover", "cross_session_inbound",
     }
 
 
@@ -532,7 +532,7 @@ async def test_run_checks_runs_all_registered_checks(monkeypatch):
 def test_spoken_summary_empty_when_all_ok():
     checks = [
         Check(name="claude_cli", status=STATUS_OK, message="ok"),
-        Check(name="fish_api_key", status=STATUS_OK, message="ok"),
+        Check(name="elevenlabs_api_key", status=STATUS_OK, message="ok"),
     ]
     assert preflight.spoken_summary(checks) == ""
 
@@ -566,12 +566,12 @@ def test_spoken_summary_says_screen_recording_in_words_a_person_would_use():
 def test_spoken_summary_names_two_failures_and_matches_the_example():
     checks = [
         Check(name="claude_login", status=STATUS_FAIL, message="Claude Code is not logged in."),
-        Check(name="fish_api_key", status=STATUS_FAIL, message="FISH_API_KEY is not set."),
+        Check(name="elevenlabs_api_key", status=STATUS_FAIL, message="ELEVENLABS_API_KEY is not set."),
     ]
     summary = preflight.spoken_summary(checks)
     assert summary == (
         "Two things need attention, sir: Claude Code isn't logged in, "
-        "and I have no Fish Audio key."
+        "and I have no ElevenLabs key."
     )
 
 

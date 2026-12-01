@@ -170,7 +170,7 @@ _MP3_KBPS_V2 = {1: 8, 2: 16, 3: 24, 4: 32, 5: 40, 6: 48, 7: 56, 8: 64,
 
 def mp3_seconds(data: Optional[bytes]) -> float:
     """How long this MPEG Layer III audio plays, from its first frame header
-    (constant bitrate, which is what Fish Audio emits). 0.0 for anything
+    (constant bitrate, which is what ElevenLabs emits). 0.0 for anything
     that is not one — no header, no floor."""
     if not data:
         return 0.0

@@ -149,8 +149,8 @@ def test_settings_keys_rejects_unknown_name(client):
 
 def test_settings_keys_still_accepts_the_keys_jarvis_actually_uses(client):
     c, server = client
-    for name, value in (("FISH_API_KEY", "fish-abc"),
-                        ("FISH_VOICE_ID", "voice-abc"),
+    for name, value in (("ELEVENLABS_API_KEY", "fish-abc"),
+                        ("ELEVENLABS_VOICE_ID", "voice-abc"),
                         ("USER_NAME", "Tony"),
                         ("HONORIFIC", "sir")):
         r = c.post("/api/settings/keys",
@@ -158,7 +158,7 @@ def test_settings_keys_still_accepts_the_keys_jarvis_actually_uses(client):
         assert r.status_code == 200, name
         assert r.json()["success"] is True
     _, parsed = server._read_env()
-    assert parsed["FISH_API_KEY"] == "fish-abc"
+    assert parsed["ELEVENLABS_API_KEY"] == "fish-abc"
     assert parsed["USER_NAME"] == "Tony"
 
 

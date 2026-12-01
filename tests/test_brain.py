@@ -61,6 +61,7 @@ def test_command_has_exact_flags(tmp_path):
         "mcp__jarvis__cancel_run,"
         "mcp__jarvis__list_projects,"
         "mcp__jarvis__open_in_browser,mcp__jarvis__open_in_terminal,"
+        "mcp__jarvis__terminal_tabs,mcp__jarvis__open_terminal_tab,"
         "mcp__jarvis__read_page,mcp__jarvis__look_at_page,"
         "mcp__jarvis__what_is_on_screen,mcp__jarvis__look_at_screen,"
         "mcp__jarvis__github_repo,"
@@ -1012,12 +1013,14 @@ async def test_invalid_utf8_line_does_not_kill_the_reader(tmp_path, caplog):
         await _bounded(b.stop(), 20, b, "brain.stop()")
 
 
-def test_context_dirs_put_their_claude_md_in_the_launch_prompt(tmp_path):
+def test_context_dirs_are_written_for_the_persona_to_import(tmp_path):
     import brain
     work = tmp_path / "work"
     work.mkdir()
     (work / "CLAUDE.md").write_text("Deploys go through the staging branch.")
-    missing = tmp_path / "nowhere"
-    prompt = brain.Brain(_config(tmp_path, context_dirs=[work, missing])).launch_prompt()
-    assert "Deploys go through the staging branch." in prompt
-    assert "Deploys go through" not in _carried(prompt)   # not inside the handover slice
+    cfg = _config(tmp_path, context_dirs=[work, tmp_path / "nowhere"])
+    cfg.home.mkdir(parents=True)
+    b = brain.Brain(cfg)
+    b.write_context()
+    assert "Deploys go through the staging branch." in (cfg.home / "CONTEXT.md").read_text()
+    assert "Deploys go through" not in b.launch_prompt()

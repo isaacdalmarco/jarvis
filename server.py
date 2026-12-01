@@ -4845,6 +4845,12 @@ async def tool_open_in_terminal(args: dict) -> str:
     name, path, problem = _resolve_project_or_explain(reference)
     if problem:
         return problem
+    if puggyterm.installed():   # PuggyTerm is the user's terminal
+        # tool_open_terminal_tab walls every name it says back.
+        tab_args = {"project": name, "title": name, "start_claude": False,
+                    "workspace": _safe_label(str(args.get("workspace") or ""), 64),
+                    "new_workspace": _safe_label(str(args.get("new_workspace") or ""), 64)}
+        return await tool_open_terminal_tab(tab_args)
     result = await actions.open_terminal(f"cd {shlex.quote(path)}")
     if not result.get("success"):
         return result.get("confirmation") or "Terminal wouldn't open, sir."
@@ -4905,31 +4911,43 @@ def tool_terminal_tabs(args: dict) -> str:
 
 
 async def tool_open_terminal_tab(args: dict) -> str:
-    """A new PuggyTerm tab in a project, starting Claude Code there by default."""
+    """A new, named PuggyTerm tab in a project — Claude Code started there by
+    default — in a workspace the brain picked, or in a new workspace."""
     reference = str(args.get("project") or "").strip()
     if not reference:
         return "Which project, sir?"
     name, path, problem = _resolve_project_or_explain(reference)
     if problem:
         return problem
+    title = str(args.get("title") or "").strip()
+    if not title:
+        return "What should I call the tab, sir?"
+    known = list(puggyterm.read_layout()[0].values())
+    names = ", ".join(_safe_label(w, 32) for w in known) or "none yet"
+    find = lambda w: next((k for k in known if k.lower() == w.lower()), None)
     workspace = str(args.get("workspace") or "").strip() or None
-    if workspace:
-        known = puggyterm.read_layout()[0].values()
-        match = next((w for w in known if w.lower() == workspace.lower()), None)
-        if not match:
-            names = ", ".join(_safe_label(w, 32) for w in known)
-            return (f"PuggyTerm has no workspace by that name, sir — "
-                    f"there's {names or 'none at all'}.")
-        workspace = match
+    new_ws = str(args.get("new_workspace") or "").strip() or None
+    if new_ws and find(new_ws):
+        workspace, new_ws = find(new_ws), None      # it already exists: use it
+    elif workspace:
+        if not find(workspace):
+            return (f"PuggyTerm has no workspace by that name, sir — there's "
+                    f"{names}. Shall I make a new one?")
+        workspace = find(workspace)
+    elif not new_ws:
+        # Never guessed: the brain picks one only when it is clearly right.
+        return f"Which workspace, sir — {names}, or a new one?"
+    start_claude = args.get("start_claude", True) is not False
     command = f"cd {shlex.quote(path)}"
-    if args.get("start_claude", True):
+    if start_claude:
         command += " && claude"
-    problem = await puggyterm.open_tab(command, workspace)
+    problem = await puggyterm.open_tab(command, workspace, title, new_ws)
     if problem:
-        return f"{problem}, sir — no tab opened."
-    where = f" in {_safe_label(workspace, 32)}" if workspace else ""
-    started = "Claude Code is starting" if args.get("start_claude", True) else "a shell is ready"
-    return f"New tab{where}, {started} in {name}, sir."
+        return f"{problem}, sir."
+    where = _safe_label(new_ws or workspace, 32)
+    made = " (a new workspace)" if new_ws else ""
+    started = "Claude Code is starting" if start_claude else "a shell is ready"
+    return f"Opened {_safe_label(title, 40)} in {where}{made}, sir — {started} in {name}."
 
 
 TOOL_HANDLERS.update({

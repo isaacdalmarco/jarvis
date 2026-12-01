@@ -86,37 +86,63 @@ def _as(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def open_tab_script(command: str, workspace: str | None = None) -> str:
+def _clean(s: str) -> str:
+    """One line of printable text: a newline typed into a field is an Enter."""
+    return re.sub(r"[\x00-\x1f\x7f]", " ", s).strip()
+
+
+def _palette(command_name: str) -> str:
+    return (f'    keystroke "p" using {{control down, shift down}}\n'
+            f'    delay 0.4\n'
+            f'    keystroke "{_as(command_name)}"\n'
+            f'    delay 0.4\n'
+            f'    key code 36\n'
+            f'    delay 0.5\n')
+
+
+def open_tab_script(command: str, workspace: str | None = None,
+                    title: str | None = None, new_workspace: str | None = None) -> str:
     # ponytail: fixed delays; if a slow machine drops keystrokes, raise them.
-    ws = ""
-    if workspace:
-        ws = (f'    keystroke "p" using {{control down, shift down}}\n'
-              f'    delay 0.4\n'
-              f'    keystroke "{_as(workspace)}"\n'
-              f'    delay 0.4\n'
-              f'    key code 36\n'
-              f'    delay 0.5\n')
+    steps = ""
+    if new_workspace:
+        # Ctrl+Shift+N makes a workspace with one tab and focuses its name field.
+        steps += (f'    keystroke "n" using {{control down, shift down}}\n'
+                  f'    delay 0.8\n'
+                  f'    keystroke "{_as(_clean(new_workspace))}"\n'
+                  f'    key code 36\n'
+                  f'    delay 0.6\n')
+    else:
+        if workspace:
+            steps += _palette(_clean(workspace))   # jumps to that workspace
+        steps += (f'    keystroke "t" using {{control down, shift down}}\n'
+                  f'    delay 0.8\n')
+    if title:
+        steps += (_palette("Rename tab")
+                  + '    repeat 80 times\n        key code 51\n    end repeat\n'
+                  + f'    keystroke "{_as(_clean(title))}"\n'
+                  + '    key code 36\n    delay 0.4\n')
     return (f'tell application id "{BUNDLE_ID}" to activate\n'
             f'delay 0.4\n'
             f'tell application "System Events"\n'
-            f'{ws}'
-            f'    keystroke "t" using {{control down, shift down}}\n'
-            f'    delay 0.8\n'
-            f'    keystroke "{_as(command)}"\n'
+            f'{steps}'
+            f'    keystroke "{_as(_clean(command))}"\n'
             f'    key code 36\n'
             f'end tell\n')
 
 
-async def open_tab(command: str, workspace: str | None = None) -> str | None:
-    """Open a new tab in the running PuggyTerm and type `command` into it.
+async def open_tab(command: str, workspace: str | None = None, title: str | None = None,
+                   new_workspace: str | None = None) -> str | None:
+    """Open a new tab in the running PuggyTerm (in `workspace`, or in a new
+    workspace named `new_workspace`), name it `title`, and type `command`.
     None on success, otherwise a short reason."""
     if not installed():
         return "PuggyTerm isn't installed"
+    before = {p for t in read_layout()[1] for p in t.panes}
     proc = await asyncio.create_subprocess_exec(
-        "osascript", "-e", open_tab_script(command, workspace),
+        "osascript", "-e", open_tab_script(command, workspace, title, new_workspace),
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
     try:
-        _, err = await asyncio.wait_for(proc.communicate(), timeout=15)
+        _, err = await asyncio.wait_for(proc.communicate(), timeout=20)
     except asyncio.TimeoutError:
         proc.kill()
         return "PuggyTerm didn't respond"
@@ -125,5 +151,13 @@ async def open_tab(command: str, workspace: str | None = None) -> str | None:
         if "not allowed" in msg or "assistive" in msg or "1002" in msg:
             return "I don't have Accessibility permission"
         return "the keystrokes didn't go through"
-    return None
-
+    # Keystrokes report nothing back; the layout file is the receipt.
+    want = _clean(new_workspace or workspace or "")
+    for _ in range(10):
+        await asyncio.sleep(0.5)
+        new = [t for t in read_layout()[1] if not set(t.panes) & before]
+        if new:
+            if want and new[-1].workspace != want:
+                return f"the tab opened, but in {new[-1].workspace or 'another workspace'}"
+            return None
+    return "no new tab appeared"

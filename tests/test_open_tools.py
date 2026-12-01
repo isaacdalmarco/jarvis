@@ -253,8 +253,9 @@ async def test_a_browser_that_will_not_start_is_reported(ready, monkeypatch):
 # --- the terminal ---------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_a_terminal_opens_in_the_project(ready):
+async def test_a_terminal_opens_in_the_project(ready, monkeypatch):
     server, fake, project = ready
+    monkeypatch.setattr(server.puggyterm, "installed", lambda: False)  # Terminal.app path
     out = await server.tool_open_in_terminal({"project": "tony-starks-website"})
     import shlex
     assert fake.terminal == [f"cd {shlex.quote(str(project))}"]

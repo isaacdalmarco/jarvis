@@ -81,7 +81,14 @@ def applescript_escape(s: str) -> str:
 
 
 async def open_terminal(command: str = "") -> dict:
-    """Open Terminal.app and optionally run a command. Marks it blue for JARVIS."""
+    """Open a terminal and optionally run a command: a new PuggyTerm tab when
+    PuggyTerm is installed (the user's terminal), else Terminal.app marked blue."""
+    import puggyterm
+    if puggyterm.installed():
+        problem = await puggyterm.open_tab(command or "true")
+        return {"success": problem is None,
+                "confirmation": "It's open in PuggyTerm, sir." if problem is None
+                else f"{problem}, sir."}
     if command:
         escaped = applescript_escape(command)
         script = (

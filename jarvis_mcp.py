@@ -460,13 +460,18 @@ TOOL_SPECS = [
     {
         "name": "open_in_terminal",
         "description": (
-            "Open a Terminal window sitting in a project's directory, so the user "
-            "can carry on there himself."),
+            "Open a plain shell sitting in a project's directory, so the user "
+            "can carry on there himself. In PuggyTerm it opens a tab and follows "
+            "open_terminal_tab's workspace rules."),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "project": {"type": "string",
                             "description": "The project as the user refers to it."},
+                "workspace": {"type": "string",
+                              "description": "Existing PuggyTerm workspace."},
+                "new_workspace": {"type": "string",
+                                  "description": "Name for a new PuggyTerm workspace."},
             },
             "required": ["project"],
         },
@@ -483,23 +488,29 @@ TOOL_SPECS = [
     {
         "name": "open_terminal_tab",
         "description": (
-            "Open a new tab in the user's PuggyTerm terminal, sitting in a "
-            "project's directory, and start a new Claude Code session there "
-            "(or just a shell with start_claude false). Prefer this over "
-            "open_in_terminal: PuggyTerm is the terminal he uses."),
+            "Start a new session for the user: a new, named tab in PuggyTerm "
+            "(his terminal — every session you open goes here) sitting in a "
+            "project's directory, with Claude Code started in it (or just a "
+            "shell with start_claude false). Give it a short title naming the "
+            "work. Pick the workspace yourself from terminal_tabs when one "
+            "clearly fits the work (its name, or its tabs on the same topic); "
+            "if none clearly fits, ASK him which one, or whether to make a new "
+            "one, before calling. new_workspace creates a workspace."),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "project": {"type": "string",
                             "description": "The project as the user refers to it."},
+                "title": {"type": "string",
+                          "description": "Short tab name for the work, e.g. 'Fix voicemail count'."},
                 "workspace": {"type": "string",
-                              "description": "PuggyTerm workspace to open it in, "
-                                             "if he named one."},
+                              "description": "Existing PuggyTerm workspace, exactly as named."},
+                "new_workspace": {"type": "string",
+                                  "description": "Name for a NEW workspace to create for it."},
                 "start_claude": {"type": "boolean",
-                                 "description": "Start Claude Code in the tab "
-                                                "(default true)."},
+                                 "description": "Start Claude Code in the tab (default true)."},
             },
-            "required": ["project"],
+            "required": ["project", "title"],
         },
     },
     {

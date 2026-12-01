@@ -280,3 +280,22 @@ def test_fmt_reset_names_the_day_when_it_is_not_today(client):
     assert far.endswith(" at 10 AM") and any(ch.isdigit() for ch in far.split(" at ")[0])
     assert server._fmt_reset(None) == "later"
     assert server._fmt_reset("not a time") == "later"
+
+
+def test_a_pause_mid_sentence_is_one_turn_after_the_reply_delay(client, monkeypatch):
+    import time
+    monkeypatch.setenv("JARVIS_REPLY_DELAY", "0.4")
+    c, server = client
+    with c.websocket_connect("/ws/voice") as ws:
+        ws.receive_json(); ws.receive_json()
+        for m in _drain_until(ws, lambda m: m["type"] == "audio"):   # the greeting
+            if m["type"] == "audio":
+                ws.send_json({"type": "played", "utt": m["utt"], "idx": m["idx"]})
+        t0 = time.monotonic()
+        ws.send_json({"type": "transcript", "text": "open a session", "isFinal": True})
+        ws.send_json({"type": "interim", "text": "in command"})
+        ws.send_json({"type": "transcript", "text": "in command center", "isFinal": True})
+        _drain_until(ws, lambda m: m["type"] == "audio" and m["text"].startswith("Echo:"),
+                     limit=30)
+        assert time.monotonic() - t0 >= 0.4
+        assert [t for t, _ in server.brain_instance.turns] == ["open a session in command center"]

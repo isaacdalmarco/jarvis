@@ -480,6 +480,15 @@ async def synthesize_speech(text: str) -> Optional[bytes]:
 # ---------------------------------------------------------------------------
 
 MUTE_MIC_DURING_SPEECH = os.getenv("JARVIS_MUTE_MIC_DURING_SPEECH", "false").lower() in ("1", "true", "yes")
+# JARVIS_REPLY_DELAY: seconds of quiet after the user's last words before JARVIS replies. Finals
+# that arrive inside the window (a pause mid-sentence) are joined into one
+# turn; an interim also restarts it, since he is still talking.
+# Read per reply, so a changed environment (or a test) takes effect at once.
+def _reply_delay_sec() -> float:
+    try:
+        return max(0.0, float(os.getenv("JARVIS_REPLY_DELAY", "1.5")))
+    except ValueError:
+        return 1.5
 
 voice_clients: set[WebSocket] = set()
 brain_instance: Optional[Brain] = None
@@ -6660,6 +6669,25 @@ async def voice_handler(ws: WebSocket):
     await ws.accept()
     queue = _add_voice_client(ws)
     log.info("Voice WebSocket connected")
+    pending: list[str] = []          # his words, waiting out _reply_delay_sec()
+    reply_timer: Optional[asyncio.Task] = None
+
+    async def _reply_after_quiet() -> None:
+        await asyncio.sleep(_reply_delay_sec())
+        text = " ".join(pending)
+        pending.clear()
+        log.info(f"User: {text}")
+        if _is_fresh_start(text):
+            _spawn(_start_fresh())
+        else:
+            _spawn(_handle_utterance(text))
+
+    def _rearm_reply() -> None:
+        nonlocal reply_timer
+        if reply_timer and not reply_timer.done():
+            reply_timer.cancel()
+        reply_timer = asyncio.create_task(_reply_after_quiet())
+
     try:
         # Through this client's own queue, not straight down the socket, so
         # the opening frames cannot be overtaken by a broadcast that lands
@@ -6713,6 +6741,8 @@ async def voice_handler(ws: WebSocket):
                 text = str(msg.get("text", ""))
                 log.info("mic-hears: %s", text[-70:])
                 await speech.user_interim(text)
+                if pending:
+                    _rearm_reply()
             elif kind == "played":
                 try:
                     # OverflowError is in there because `int(float('inf'))`
@@ -6745,16 +6775,15 @@ async def voice_handler(ws: WebSocket):
                         else "with nothing of his played yet"
                     log.info(f"User ({verdict}, ignored, {ago}): {text}")
                     continue
-                log.info(f"User: {text}")
-                if _is_fresh_start(text):
-                    _spawn(_start_fresh())
-                    continue
-                _spawn(_handle_utterance(text))
+                pending.append(text)
+                _rearm_reply()
     except WebSocketDisconnect:
         log.info("Voice WebSocket disconnected")
     except Exception as e:
         log.error(f"WebSocket error: {e}", exc_info=True)
     finally:
+        if reply_timer and not reply_timer.done():
+            reply_timer.cancel()
         _drop_voice_client(ws)
 
 

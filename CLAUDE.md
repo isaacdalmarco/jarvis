@@ -160,6 +160,8 @@ JARVIS builds**. It is only this repository's own copies that are gone.
   never spawns it (every test sets this)
 - `JARVIS_MUTE_MIC_DURING_SPEECH` (optional, default false) — fallback if echo
   rejection is not enough with a given microphone
+- `JARVIS_REPLY_DELAY` (optional, default `1.5`) — seconds of quiet after the
+  user's last words before a turn starts; finals inside it are joined
 - `ELEVENLABS_API_KEY` (required) — ElevenLabs TTS
 - `ELEVENLABS_VOICE_ID` (optional) — ElevenLabs voice ID
 - `ELEVENLABS_MODEL_ID` (optional, default `eleven_flash_v2_5`) — ElevenLabs model

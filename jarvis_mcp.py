@@ -472,6 +472,37 @@ TOOL_SPECS = [
         },
     },
     {
+        "name": "terminal_tabs",
+        "description": (
+            "List the user's PuggyTerm terminal: its workspaces, the tabs in "
+            "each, and what each tab is running (which Claude Code session and "
+            "its state, a shell, or another program). Use it when he asks "
+            "about his terminal, his tabs or his workspaces."),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "open_terminal_tab",
+        "description": (
+            "Open a new tab in the user's PuggyTerm terminal, sitting in a "
+            "project's directory, and start a new Claude Code session there "
+            "(or just a shell with start_claude false). Prefer this over "
+            "open_in_terminal: PuggyTerm is the terminal he uses."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string",
+                            "description": "The project as the user refers to it."},
+                "workspace": {"type": "string",
+                              "description": "PuggyTerm workspace to open it in, "
+                                             "if he named one."},
+                "start_claude": {"type": "boolean",
+                                 "description": "Start Claude Code in the tab "
+                                                "(default true)."},
+            },
+            "required": ["project"],
+        },
+    },
+    {
         "name": "enable_session_inbox",
         "description": (
             "Set the user's Claude Code sessions to accept messages from you "

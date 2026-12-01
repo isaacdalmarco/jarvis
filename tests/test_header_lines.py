@@ -571,6 +571,14 @@ EXEMPT = {
         "resolved through `_resolve_project_or_explain`, whose candidates "
         "are walled at the door. Its path handling is the "
         "subject of tests/test_resolved_after_containment.py"),
+    "server.tool_terminal_tabs": (
+        "every foreign field it prints (tab titles, folder names, session "
+        "names) goes into one `_wrap_untrusted` block that is the whole "
+        "return value; titles are often written by the agent in the tab"),
+    "server.tool_open_terminal_tab": (
+        "the project name is a `_project_candidates` key, like "
+        "`tool_open_in_terminal`; the workspace printed is matched against "
+        "the user's own layout file and passed through `_safe_label`"),
     "server.tool_open_in_terminal": (
         "the same argument: `_project_candidates` is the wall, and the name "
         "printed is one of its keys"),

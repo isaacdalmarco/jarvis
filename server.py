@@ -69,6 +69,7 @@ import builds
 from work_mode import is_casual_question
 import preflight
 import project_maker
+import puggyterm
 import projects_view
 import repo_read
 import run_store
@@ -4870,6 +4871,74 @@ async def tool_enable_session_inbox(args: dict) -> str:
     return ("Done, sir — your sessions will take messages from me without "
             "asking. New sessions, at least; the ones already open keep the "
             "old setting.")
+
+
+def tool_terminal_tabs(args: dict) -> str:
+    """PuggyTerm's workspaces and tabs, with what each one is running."""
+    if not puggyterm.installed():
+        return "PuggyTerm isn't installed, sir."
+    _, tabs = puggyterm.read_layout()
+    if not tabs:
+        return "PuggyTerm has no tabs open, sir."
+    pids = puggyterm.running_pids()
+    by_pid = {}
+    for s in _snapshot_or_empty().sessions:
+        for pid in s.pids or ([s.primary_pid] if s.primary_pid else []):
+            by_pid[pid] = s
+    lines = []
+    for ws in dict.fromkeys(t.workspace for t in tabs):
+        lines.append(f"Workspace {ws}:")
+        for t in (t for t in tabs if t.workspace == ws):
+            s = by_pid.get(pids.get(t.panes[0]))
+            if s:
+                what = f"Claude Code, {_state_word(s.state)} ({s.voice_name or s.roster_name})"
+            elif t.command.startswith("claude"):
+                what = "Claude Code"
+            elif t.panes[0] in pids:
+                what = "a program"
+            else:
+                what = "a shell"
+            folder = Path(t.cwd).name if t.cwd else "?"
+            lines.append(f"- {t.title or 'untitled'}: {what}, in {folder}")
+    # Tab titles are often written by the agent inside them.
+    return _wrap_untrusted("terminal-tabs", "\n".join(lines))
+
+
+async def tool_open_terminal_tab(args: dict) -> str:
+    """A new PuggyTerm tab in a project, starting Claude Code there by default."""
+    reference = str(args.get("project") or "").strip()
+    if not reference:
+        return "Which project, sir?"
+    name, path, problem = _resolve_project_or_explain(reference)
+    if problem:
+        return problem
+    workspace = str(args.get("workspace") or "").strip() or None
+    if workspace:
+        known = puggyterm.read_layout()[0].values()
+        match = next((w for w in known if w.lower() == workspace.lower()), None)
+        if not match:
+            names = ", ".join(_safe_label(w, 32) for w in known)
+            return (f"PuggyTerm has no workspace by that name, sir — "
+                    f"there's {names or 'none at all'}.")
+        workspace = match
+    command = f"cd {shlex.quote(path)}"
+    if args.get("start_claude", True):
+        command += " && claude"
+    problem = await puggyterm.open_tab(command, workspace)
+    if problem:
+        return f"{problem}, sir — no tab opened."
+    where = f" in {_safe_label(workspace, 32)}" if workspace else ""
+    started = "Claude Code is starting" if args.get("start_claude", True) else "a shell is ready"
+    return f"New tab{where}, {started} in {name}, sir."
+
+
+TOOL_HANDLERS.update({
+    "terminal_tabs": tool_terminal_tabs,
+    "open_terminal_tab": tool_open_terminal_tab,
+})
+TAINTING_TOOLS["terminal_tabs"] = "your terminal tabs"
+TAINT_EXEMPT_TOOLS["open_terminal_tab"] = "it opens a tab, it does not read"
+ACTING_TOOLS.add("open_terminal_tab")
 
 
 TOOL_HANDLERS.update({

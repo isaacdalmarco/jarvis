@@ -700,7 +700,24 @@ def _derive_state(entries: list[RosterEntry], recap: Recap) -> tuple[str, str | 
     return IDLE, None
 
 
+# Set by the host: a better name for a session when it has one — JARVIS uses
+# the PuggyTerm tab it runs in ("Voice previews in Scenario Testing").
+voice_name_override = None   # Callable[[SessionState], str | None] | None
+
+
 def _assign_voice_names(sessions: list[SessionState]) -> None:
+    _assign_folder_names(sessions)
+    if voice_name_override is not None:
+        for s in sessions:
+            try:
+                name = voice_name_override(s)
+            except Exception:
+                name = None
+            if name:
+                s.voice_name = name
+
+
+def _assign_folder_names(sessions: list[SessionState]) -> None:
     """Give every conversation a name a person can say and hear.
 
     Collisions measured on the live machine: `hammer` had two conversations in

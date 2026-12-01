@@ -82,6 +82,23 @@ def running_pids() -> dict[int, int]:
     return pids
 
 
+_tab_cache: tuple[float, dict[int, Tab]] = (0.0, {})
+
+
+def tab_by_pid(max_age: float = 3.0) -> dict[int, Tab]:
+    """pid of the program in a tab's first pane -> that tab. Cached briefly:
+    the session watcher asks every second."""
+    global _tab_cache
+    import time
+    now = time.monotonic()
+    if now - _tab_cache[0] < max_age:
+        return _tab_cache[1]
+    pids = running_pids()
+    out = {pids[t.panes[0]]: t for t in read_layout()[1] if t.panes[0] in pids}
+    _tab_cache = (now, out)
+    return out
+
+
 def _as(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 

@@ -1594,6 +1594,24 @@ async def _run_preflight() -> None:
             await speech.say(summary)
 
 
+def _puggyterm_voice_name(session) -> Optional[str]:
+    """'<tab title> in <workspace>' for a session running in a PuggyTerm tab."""
+    if not puggyterm.installed():
+        return None
+    tabs = puggyterm.tab_by_pid()
+    t = next((tabs[p] for p in (session.pids or [session.primary_pid]) if p in tabs), None)
+    if t is None:
+        return None
+    title = _plain_phrase(t.title, "")
+    ws = _plain_phrase(t.workspace, "")
+    if not title:
+        return None
+    return f"{title} in {ws}" if ws else title
+
+
+session_watch.voice_name_override = _puggyterm_voice_name
+
+
 async def start_session_watcher() -> None:
     global session_watcher
     session_watcher = session_watch.SessionWatcher(

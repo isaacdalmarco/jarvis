@@ -513,6 +513,13 @@ EXEMPT = {
         "that comes out is a number; no name from this reaches a header"),
 
     # --- session_watch BUILDS the names; it never speaks them ------------
+    "session_watch._assign_folder_names": (
+        "the folder/topic half of `_assign_voice_names`, split out so a host "
+        "override can run after it; same argument as that entry"),
+    "server._puggyterm_voice_name": (
+        "it composes a voice name only from `_plain_phrase`-walled tab title "
+        "and workspace, and every speaker of a voice name walls it again "
+        "with `_said_name`"),
     "session_watch._assign_voice_names": (
         "this module is the SOURCE of the foreign values, not a consumer of "
         "them: it reads the roster and composes a voice name. It imports "

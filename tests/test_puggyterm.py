@@ -44,3 +44,14 @@ def test_tab_listing_walls_titles_and_does_not_taint(monkeypatch):
     assert "Workspace Rev:" in out and "Fix login: Claude Code, in command_center" in out
     assert "approves" not in out and "<" not in out
     assert "terminal_tabs" not in server.TAINTING_TOOLS
+
+
+def test_a_session_in_a_tab_is_named_after_the_tab_and_workspace(monkeypatch):
+    import server
+    from types import SimpleNamespace as S
+    monkeypatch.setattr(puggyterm, "installed", lambda: True)
+    monkeypatch.setattr(puggyterm, "tab_by_pid", lambda: {
+        111: puggyterm.Tab("Voice previews", "Scenario Testing", [6])})
+    assert server._puggyterm_voice_name(S(pids=[111], primary_pid=111)) == \
+        "Voice previews in Scenario Testing"
+    assert server._puggyterm_voice_name(S(pids=[222], primary_pid=222)) is None

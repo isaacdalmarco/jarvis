@@ -517,6 +517,31 @@ TOOL_SPECS = [
         },
     },
     {
+        "name": "pending_items",
+        "description": (
+            "The user's pending list: Slack messages that mention him, sessions "
+            "waiting on him or finished with a question, and notes he asked you "
+            "to keep — each with its id and content. Use it when he asks what's "
+            "pending, or says yes to an offer you just made (read that item)."),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "resolve_pending",
+        "description": (
+            "Take an item off the pending list once it is dealt with: he heard "
+            "it and decided, or said to drop it."),
+        "inputSchema": {"type": "object",
+                        "properties": {"id": {"type": "integer"}},
+                        "required": ["id"]},
+    },
+    {
+        "name": "add_pending",
+        "description": "Put something he asks you to remember to do on his pending list.",
+        "inputSchema": {"type": "object",
+                        "properties": {"note": {"type": "string"}},
+                        "required": ["note"]},
+    },
+    {
         "name": "enable_session_inbox",
         "description": (
             "Set the user's Claude Code sessions to accept messages from you "

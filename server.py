@@ -68,8 +68,10 @@ import actions
 import builds
 from work_mode import is_casual_question
 import preflight
+import pending
 import project_maker
 import puggyterm
+import slack_watch
 import projects_view
 import repo_read
 import run_store
@@ -1226,6 +1228,8 @@ def _on_session_event(event: dict) -> None:
         if name and name not in _pending_completions:
             _pending_completions.append(name)
         _spawn(_announce_batch())
+        if session_watch._looks_like_a_question(session.get("last_text")):
+            _spawn(_offer_finished_question(session))
 
 
 async def _announce_needs_you(event: dict) -> None:
@@ -1255,8 +1259,13 @@ async def _announce_needs_you(event: dict) -> None:
             line = f"{name} is {reason}, sir."
     else:
         line = f"{name} has stopped and wants you, sir."
+    item = pending.add("session_needs", f"session:{s.get('session_id')}", line,
+                       text=str(s.get("last_text") or ""),
+                       ref={"session_id": s.get("session_id")})
     try:
         await speech.say(line, Priority.URGENT)
+        if item:
+            _remember_offer(item, line)
     except Exception as e:
         log.warning(f"needs-you announcement failed: {e}")
     # The RAW name to the notifier, deliberately. That path renders to a
@@ -1266,6 +1275,71 @@ async def _announce_needs_you(event: dict) -> None:
     # real name from the user without protecting anything. The scrubbing
     # above is for the line JARVIS SAYS, which lands in his own context.
     await _notify_needs_you(raw_name, line)
+
+
+# ---------------------------------------------------------------------------
+# The pending list's voice: every offer is ON the list before it is spoken,
+# so one he was too busy to answer is already kept. The last offer rides on
+# his next words for a while, because the brain never heard it spoken.
+# ---------------------------------------------------------------------------
+
+OFFER_CONTEXT_SEC = 90.0
+_last_offer: Optional[tuple] = None          # (item id, spoken line, monotonic time)
+
+
+def _remember_offer(item, line: str) -> None:
+    global _last_offer
+    _last_offer = (item.id, line, time.monotonic())
+
+
+def _with_offer_context(text: str) -> str:
+    """His words, prefixed with the question JARVIS just asked, if recent."""
+    global _last_offer
+    if not _last_offer or time.monotonic() - _last_offer[2] > OFFER_CONTEXT_SEC:
+        return text
+    item_id, line, _ = _last_offer
+    _last_offer = None
+    return (f"(You just asked him, aloud: {line} It is pending item {item_id}; "
+            f"pending_items has the content.) {text}")
+
+
+async def _offer_finished_question(session: dict) -> None:
+    if speech is None:
+        return
+    name = _said_name(session, "A session")
+    line = f"{name} finished with a question for you, sir — shall I read it?"
+    item = pending.add("session_finished", f"finished:{session.get('session_id')}",
+                       f"{name} finished with a question",
+                       text=str(session.get("last_text") or ""),
+                       ref={"session_id": session.get("session_id")})
+    if item is None:
+        return
+    try:
+        await speech.say(line, Priority.LOW)
+        _remember_offer(item, line)
+    except Exception as e:
+        log.warning(f"finished-question offer failed: {e}")
+
+
+async def _on_slack_mention(m) -> None:
+    author = _plain_phrase(m.author, "someone")
+    where = ("a direct message" if m.channel == "a direct message"
+             else _plain_phrase(m.channel, "a channel"))
+    summary = f"New message from {author} in {where}"
+    item = pending.add("slack", f"slack:{m.channel_id}:{m.ts}", summary, text=m.text,
+                       ref={"permalink": m.permalink})
+    if item is None or speech is None:
+        return
+    line = f"{summary}, sir — shall I read it?"
+    try:
+        await speech.say(line, Priority.LOW)
+        _remember_offer(item, line)
+    except Exception as e:
+        log.warning(f"slack offer failed: {e}")
+    await _notify_needs_you(f"Slack · {where}", f"{summary}.")
+
+
+slack_task: Optional[asyncio.Task] = None
 
 
 async def _notify_needs_you(name: str, line: str) -> None:
@@ -1527,6 +1601,12 @@ async def start_session_watcher() -> None:
     session_watcher.on_event(_on_session_event)
     await session_watcher.start()
     log.info("session watcher started")
+    global slack_task
+    token = os.getenv("SLACK_USER_TOKEN", "").strip()
+    if token:
+        slack_task = asyncio.create_task(
+            slack_watch.SlackWatcher(token, _on_slack_mention).run())
+        log.info("slack watcher started")
 
 
 async def stop_session_watcher() -> None:
@@ -1537,6 +1617,10 @@ async def stop_session_watcher() -> None:
         except Exception as e:
             log.warning(f"shutdown: session watcher did not stop cleanly: {e}")
     session_watcher = None
+    global slack_task
+    if slack_task is not None:
+        slack_task.cancel()
+        slack_task = None
 
 
 # How long the staged-steer path waits for the turn utterance to finish
@@ -4975,6 +5059,58 @@ async def tool_open_terminal_tab(args: dict) -> str:
     return f"Opened {_safe_label(title, 40)} in {where}{made}, sir — {started} in {name}."
 
 
+def _session_still_needs_you(session_id) -> bool:
+    snap = _snapshot_or_empty()
+    s = next((x for x in snap.sessions if x.session_id == session_id), None)
+    return s is not None and s.state == session_watch.NEEDS_YOU
+
+
+def tool_pending_items(args: dict) -> str:
+    """The user's pending list, oldest first, with each item's content."""
+    now = time.time()
+    lines = []
+    for it in pending.items():
+        if it.kind == "session_needs" and not _session_still_needs_you(it.ref.get("session_id")):
+            pending.resolve(it.id)        # answered elsewhere since: no longer pending
+            continue
+        age = int((now - it.created) // 60)
+        when = f"{age} min ago" if age < 120 else f"{age // 60} h ago"
+        lines.append(f"[{it.id}] {it.summary} ({when})")
+        if it.text:
+            lines.append("    " + " ".join(it.text.split())[:600])
+    if not lines:
+        return "Nothing pending, sir."
+    # Slack messages and session transcripts: other people's words.
+    return _wrap_untrusted("pending", "\n".join(lines))
+
+
+def tool_resolve_pending(args: dict) -> str:
+    try:
+        item_id = int(args.get("id"))
+    except (TypeError, ValueError):
+        return "Which item, sir?"
+    return "Off the list, sir." if pending.resolve(item_id) else "That one isn't on the list, sir."
+
+
+def tool_add_pending(args: dict) -> str:
+    note = _safe_label(str(args.get("note") or ""), 200)
+    if not note:
+        return "What shall I put on the list, sir?"
+    item = pending.add("note", f"note:{time.time()}", note)
+    return "On the list, sir." if item else "It's already there, sir."
+
+
+TOOL_HANDLERS.update({
+    "pending_items": tool_pending_items,
+    "resolve_pending": tool_resolve_pending,
+    "add_pending": tool_add_pending,
+})
+TAINTING_TOOLS["pending_items"] = "a Slack message or a session on your pending list"
+TAINT_EXEMPT_TOOLS["resolve_pending"] = "it clears a list item, it does not read"
+TAINT_EXEMPT_TOOLS["add_pending"] = "it writes a list item, it does not read"
+ACTING_TOOLS.update({"resolve_pending", "add_pending"})
+
+
 TOOL_HANDLERS.update({
     "terminal_tabs": tool_terminal_tabs,
     "open_terminal_tab": tool_open_terminal_tab,
@@ -6685,18 +6821,18 @@ async def voice_handler(ws: WebSocket):
     await ws.accept()
     queue = _add_voice_client(ws)
     log.info("Voice WebSocket connected")
-    pending: list[str] = []          # his words, waiting out _reply_delay_sec()
+    heard: list[str] = []            # his words, waiting out _reply_delay_sec()
     reply_timer: Optional[asyncio.Task] = None
 
     async def _reply_after_quiet() -> None:
         await asyncio.sleep(_reply_delay_sec())
-        text = " ".join(pending)
-        pending.clear()
+        text = " ".join(heard)
+        heard.clear()
         log.info(f"User: {text}")
         if _is_fresh_start(text):
             _spawn(_start_fresh())
         else:
-            _spawn(_handle_utterance(text))
+            _spawn(_handle_utterance(_with_offer_context(text)))
 
     def _rearm_reply() -> None:
         nonlocal reply_timer
@@ -6757,7 +6893,7 @@ async def voice_handler(ws: WebSocket):
                 text = str(msg.get("text", ""))
                 log.info("mic-hears: %s", text[-70:])
                 await speech.user_interim(text)
-                if pending:
+                if heard:
                     _rearm_reply()
             elif kind == "played":
                 try:
@@ -6791,7 +6927,7 @@ async def voice_handler(ws: WebSocket):
                         else "with nothing of his played yet"
                     log.info(f"User ({verdict}, ignored, {ago}): {text}")
                     continue
-                pending.append(text)
+                heard.append(text)
                 _rearm_reply()
     except WebSocketDisconnect:
         log.info("Voice WebSocket disconnected")

@@ -571,6 +571,24 @@ EXEMPT = {
         "resolved through `_resolve_project_or_explain`, whose candidates "
         "are walled at the door. Its path handling is the "
         "subject of tests/test_resolved_after_containment.py"),
+    "server._offer_finished_question": (
+        "the only foreign field it speaks is the session's name, through "
+        "`_said_name`; the last_text it stores goes onto the pending list and "
+        "is only ever read back inside `tool_pending_items`' untrusted block"),
+    "server.tool_pending_items": (
+        "summaries are JARVIS's own walled lines and item text is Slack or a "
+        "transcript, but the whole listing is one `_wrap_untrusted` block "
+        "that is the entire return value"),
+    "server.tool_resolve_pending": (
+        "it prints no field at all: two fixed sentences chosen by whether "
+        "an integer id was on the list"),
+    "slack_watch._call": (
+        "the error string goes into an exception that the poll loop logs; "
+        "it is never spoken and never reaches the brain"),
+    "slack_watch.parse_matches": (
+        "it builds Mention records and returns them; `_on_slack_mention` "
+        "walls author and channel with `_plain_phrase` before speaking, and "
+        "the text only reaches the brain inside the pending list's block"),
     "server.tool_terminal_tabs": (
         "every foreign field it prints (tab titles, folder names, session "
         "names) goes into one `_wrap_untrusted` block that is the whole "

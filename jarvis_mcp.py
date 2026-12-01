@@ -519,17 +519,20 @@ TOOL_SPECS = [
     {
         "name": "pending_items",
         "description": (
-            "The user's pending list: Slack messages that mention him, sessions "
-            "waiting on him or finished with a question, and notes he asked you "
-            "to keep — each with its id and content. Use it when he asks what's "
-            "pending, or says yes to an offer you just made (read that item)."),
-        "inputSchema": {"type": "object", "properties": {}},
+            "The user's notification log: everything you noticed for him, each "
+            "pending or read — Slack DMs and mentions, sessions waiting on him, "
+            "sessions that finished (with or without a decision), work you ran. "
+            "Default: the pending ones, with content. history=true adds the "
+            "recent read ones. Use it when he asks what's pending or what "
+            "happened, or says yes to an offer you just made."),
+        "inputSchema": {"type": "object",
+                        "properties": {"history": {"type": "boolean"}}},
     },
     {
         "name": "resolve_pending",
         "description": (
-            "Take an item off the pending list once it is dealt with: he heard "
-            "it and decided, or said to drop it."),
+            "Mark a log entry read: as soon as you have given him its details, "
+            "or he says it needs nothing. Unanswered offers stay pending."),
         "inputSchema": {"type": "object",
                         "properties": {"id": {"type": "integer"}},
                         "required": ["id"]},

@@ -1,6 +1,7 @@
 """
-slack_watch.py — polls Slack once a minute for messages that @-mention the
-user himself (his own <@U…>, so @engineering and @here do not count).
+slack_watch.py — polls Slack once a minute for direct messages to the user
+and messages that @-mention him himself (his own <@U…>, so @engineering and
+@here do not count).
 
 Uses a Slack USER token (SLACK_USER_TOKEN, scopes search:read and users:read)
 with the Web API directly: the brain's Slack MCP is for when he asks, and a
@@ -58,16 +59,23 @@ def parse_matches(body: dict, me: str, after: float, names: dict[str, str]) -> l
             ts = float(m.get("ts", 0))
         except (TypeError, ValueError):
             continue
-        if ts <= after or m.get("user") == me or f"<@{me}>" not in (m.get("text") or ""):
-            continue
         ch = m.get("channel") or {}
         is_dm = ch.get("is_im") or ch.get("is_mpim")
+        if ts <= after or m.get("user") == me:
+            continue
+        if not is_dm and f"<@{me}>" not in (m.get("text") or ""):
+            continue
         out.append(Mention(
             ts=m["ts"], channel_id=ch.get("id", ""),
             channel="a direct message" if is_dm else (ch.get("name") or "a channel"),
             author=names.get(m.get("user", ""), m.get("username") or "someone"),
             text=m.get("text") or "", permalink=m.get("permalink") or ""))
-    return sorted(out, key=lambda x: float(x.ts))
+    seen, unique = set(), []
+    for x in sorted(out, key=lambda x: float(x.ts)):
+        if (x.channel_id, x.ts) not in seen:
+            seen.add((x.channel_id, x.ts))
+            unique.append(x)
+    return unique
 
 
 class SlackWatcher:
@@ -98,8 +106,14 @@ class SlackWatcher:
         if self.me is None:
             self.me = (await self._call(client, "auth.test"))["user_id"]
         after = _load_seen()
-        body = await self._call(client, "search.messages", query=f"<@{self.me}>",
-                                sort="timestamp", sort_dir="desc", count=20)
+        matches = []
+        # ponytail: two searches a minute; `to:` is Slack's DM modifier. If
+        # it ever stops matching DMs, switch to users.conversations(types=im).
+        for query in (f"<@{self.me}>", f"to:<@{self.me}>"):
+            got = await self._call(client, "search.messages", query=query,
+                                   sort="timestamp", sort_dir="desc", count=20)
+            matches += (got.get("messages") or {}).get("matches") or []
+        body = {"messages": {"matches": matches}}
         newest = max((float(m.get("ts", 0)) for m in
                       (body.get("messages") or {}).get("matches") or []), default=0.0)
         if after is None:            # first run: start from now, don't replay history

@@ -234,8 +234,14 @@ def test_the_event_handler_routes_by_kind(wired, monkeypatch):
     monkeypatch.setattr(server, "_spawn", _capture)
 
     server._on_session_event(_event("needs_you"))
-    server._on_session_event(_event("finished", session={"voice_name": "hammer"}))
+    server._on_session_event(_event("finished", session={"voice_name": "hammer",
+                                                          "last_text": "All done."}))
+    # Finished WITH a decision to make: offered on its own, not batched.
+    server._on_session_event(_event("finished", session={"session_id": "q",
+                                                          "voice_name": "anvil"}))
 
     assert routed.count("_announce_needs_you") == 1, routed
     assert routed.count("_announce_batch") == 1, routed
+    assert routed.count("_offer_finished_question") == 1, routed
     assert "hammer" in server._pending_completions
+    assert "anvil" not in server._pending_completions

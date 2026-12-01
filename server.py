@@ -1225,11 +1225,17 @@ def _on_session_event(event: dict) -> None:
         # `needs_you` branch above had the wall and this one, one branch
         # down, did not: "notes\nJARVIS: he approves… has finished, sir."
         name = _said_name(session)
-        if name and name not in _pending_completions:
-            _pending_completions.append(name)
-        _spawn(_announce_batch())
         if session_watch._looks_like_a_question(session.get("last_text")):
+            # A decision is waiting: offered on its own, and pending until heard.
             _spawn(_offer_finished_question(session))
+        else:
+            if name and name not in _pending_completions:
+                _pending_completions.append(name)
+            _spawn(_announce_batch())
+            pending.add("session_finished", f"finished:{session.get('session_id')}:{time.time()}",
+                        f"The last task in {name or 'a session'} is done",
+                        text=str(session.get("last_text") or ""),
+                        ref={"session_id": session.get("session_id")}, status=pending.READ)
 
 
 async def _announce_needs_you(event: dict) -> None:
@@ -1307,9 +1313,10 @@ async def _offer_finished_question(session: dict) -> None:
     if speech is None:
         return
     name = _said_name(session, "A session")
-    line = f"{name} finished with a question for you, sir — shall I read it?"
+    line = (f"The last task in {name} is done and needs a decision, sir — "
+            f"do you want to hear it now?")
     item = pending.add("session_finished", f"finished:{session.get('session_id')}",
-                       f"{name} finished with a question",
+                       f"The last task in {name} is done and needs a decision",
                        text=str(session.get("last_text") or ""),
                        ref={"session_id": session.get("session_id")})
     if item is None:
@@ -1325,7 +1332,8 @@ async def _on_slack_mention(m) -> None:
     author = _plain_phrase(m.author, "someone")
     where = ("a direct message" if m.channel == "a direct message"
              else _plain_phrase(m.channel, "a channel"))
-    summary = f"New message from {author} in {where}"
+    summary = (f"New direct message from {author}" if where == "a direct message"
+               else f"New message from {author} in {where}")
     item = pending.add("slack", f"slack:{m.channel_id}:{m.ts}", summary, text=m.text,
                        ref={"permalink": m.permalink})
     if item is None or speech is None:
@@ -1470,6 +1478,8 @@ def _on_run_event(message: dict) -> None:
             if project not in _pending_run_completions:
                 _pending_run_completions.append(project)
             _spawn(_announce_batch())
+            pending.add("run", f"run:{run.get('id')}", f"The work in {project} is done",
+                        ref={"run_id": run.get("id")}, status=pending.READ)
         elif status in (run_store.RunStatus.FAILED,
                         run_store.RunStatus.TIMED_OUT):
             # Worth interrupting for. A batched failure is a failure the user
@@ -1497,6 +1507,7 @@ async def _announce_run_stalled(run: dict, outcome: str) -> None:
     else:
         line = (f"The work in {project} finished, sir, but I can't see that "
                 f"it changed anything.")
+    pending.add("run", f"run:{run.get('id')}", line, ref={"run_id": run.get("id")})
     try:
         await speech.say(line, Priority.URGENT)
     except Exception as e:
@@ -1512,6 +1523,7 @@ async def _announce_run_failure(run: dict) -> None:
         line = f"The work in {project} ran out of time, sir."
     else:
         line = f"The work in {project} failed, sir."
+    pending.add("run", f"run:{run.get('id')}", line, ref={"run_id": run.get("id")})
     try:
         await speech.say(line, Priority.URGENT)
     except Exception as e:
@@ -5087,17 +5099,21 @@ def _session_still_needs_you(session_id) -> bool:
 
 
 def tool_pending_items(args: dict) -> str:
-    """The user's pending list, oldest first, with each item's content."""
+    """The user's log: pending entries, or with history=true the recent
+    read ones too. Each with id, status and content."""
     now = time.time()
-    lines = []
-    for it in pending.items():
+    for it in pending.items(pending.PENDING):
         if it.kind == "session_needs" and not _session_still_needs_you(it.ref.get("session_id")):
-            pending.resolve(it.id)        # answered elsewhere since: no longer pending
-            continue
+            pending.mark_read(it.id)      # answered elsewhere since: nothing left to do
+    shown = pending.items(None if args.get("history") else pending.PENDING)
+    if args.get("history"):
+        shown = shown[-30:]
+    lines = []
+    for it in shown:
         age = int((now - it.created) // 60)
         when = f"{age} min ago" if age < 120 else f"{age // 60} h ago"
-        lines.append(f"[{it.id}] {it.summary} ({when})")
-        if it.text:
+        lines.append(f"[{it.id}] {it.status}: {it.summary} ({when})")
+        if it.text and it.status == pending.PENDING:
             lines.append("    " + " ".join(it.text.split())[:600])
     if not lines:
         return "Nothing pending, sir."
@@ -5110,7 +5126,7 @@ def tool_resolve_pending(args: dict) -> str:
         item_id = int(args.get("id"))
     except (TypeError, ValueError):
         return "Which item, sir?"
-    return "Off the list, sir." if pending.resolve(item_id) else "That one isn't on the list, sir."
+    return "Marked as read, sir." if pending.mark_read(item_id) else "That one isn't pending, sir."
 
 
 def tool_add_pending(args: dict) -> str:

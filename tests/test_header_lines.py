@@ -575,6 +575,14 @@ EXEMPT = {
         "resolved through `_resolve_project_or_explain`, whose candidates "
         "are walled at the door. Its path handling is the "
         "subject of tests/test_resolved_after_containment.py"),
+    "server._on_session_event": (
+        "the only foreign field it uses is the voice name, through "
+        "`_said_name`, in an entry logged as already read; the session's "
+        "last_text is stored, and reaches the brain only inside "
+        "`tool_pending_items`' untrusted block"),
+    "server._on_run_event": (
+        "it logs a read entry naming the project via `_run_project`, the "
+        "same value every run announcement already speaks"),
     "server._offer_finished_question": (
         "the only foreign field it speaks is the session's name, through "
         "`_said_name`; the last_text it stores goes onto the pending list and "

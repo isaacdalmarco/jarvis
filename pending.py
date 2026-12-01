@@ -1,11 +1,15 @@
 """
-pending.py — the user's pending list: things JARVIS raised that still need a
-decision (a Slack mention, a session waiting on him, a session that finished
-with something to decide), plus anything he asked to be reminded of.
+pending.py — the log of everything JARVIS noticed for the user, each entry
+"pending" or "read".
 
-One JSON file beside the brain's memory. Every item is ADDED the moment it is
-raised; answering it (or saying "done") removes it, so an offer he was too
-busy to answer is already on the list.
+Pending means it needs him: a Slack DM or mention, a session waiting on him,
+a session that finished with a decision to make, work that failed. It turns
+"read" once JARVIS has given him the details, or straight away when nothing
+was needed (a session finished, work succeeded). Nothing is deleted except
+the oldest read entries, past LOG_MAX.
+
+One JSON file beside the brain's memory. An offer is logged before it is
+spoken, so one he was too busy to answer is already kept as pending.
 """
 from __future__ import annotations
 
@@ -16,16 +20,21 @@ from pathlib import Path
 
 import data_paths
 
+PENDING, READ = "pending", "read"
+LOG_MAX = 500
+
 
 @dataclass
 class Item:
     id: int
-    kind: str            # "slack" | "session_needs" | "session_finished" | "note"
-    key: str             # dedupe key, e.g. "slack:C123:1700000.1" or "session:<id>"
+    kind: str            # slack | session_needs | session_finished | run | note
+    key: str             # dedupe key among PENDING entries
     summary: str         # one spoken line, already walled by the caller
     text: str = ""       # the full content (foreign: read back inside a wrapper)
     ref: dict = field(default_factory=dict)
     created: float = 0.0
+    status: str = PENDING
+    read_at: float | None = None
 
 
 def _path() -> Path:
@@ -40,6 +49,10 @@ def _load() -> dict:
 
 
 def _save(state: dict) -> None:
+    read = [i for i in state["items"] if i.get("status", PENDING) == READ]
+    if len(state["items"]) > LOG_MAX and read:
+        drop = {i["id"] for i in read[:len(state["items"]) - LOG_MAX]}
+        state["items"] = [i for i in state["items"] if i["id"] not in drop]
     p = _path()
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
@@ -47,37 +60,41 @@ def _save(state: dict) -> None:
     tmp.replace(p)
 
 
-def items() -> list[Item]:
-    return [Item(**i) for i in _load()["items"]]
+def items(status: str | None = PENDING) -> list[Item]:
+    """Entries, oldest first; `status=None` for the whole log."""
+    out = [Item(**i) for i in _load()["items"]]
+    return out if status is None else [i for i in out if i.status == status]
 
 
-def add(kind: str, key: str, summary: str, text: str = "", ref: dict | None = None) -> Item | None:
-    """The new item, or None if one with this key is already pending."""
+def add(kind: str, key: str, summary: str, text: str = "", ref: dict | None = None,
+        status: str = PENDING) -> Item | None:
+    """Log an entry. None when an entry with this key is already PENDING."""
     state = _load()
-    if any(i["key"] == key for i in state["items"]):
+    if any(i["key"] == key and i.get("status", PENDING) == PENDING for i in state["items"]):
         return None
-    item = Item(state["next_id"], kind, key, summary, text, ref or {}, time.time())
+    now = time.time()
+    item = Item(state["next_id"], kind, key, summary, text, ref or {}, now, status,
+                now if status == READ else None)
     state["next_id"] += 1
     state["items"].append(asdict(item))
     _save(state)
     return item
 
 
-def resolve(item_id: int) -> bool:
+def _mark(match) -> bool:
     state = _load()
-    kept = [i for i in state["items"] if i["id"] != item_id]
-    if len(kept) == len(state["items"]):
-        return False
-    state["items"] = kept
-    _save(state)
-    return True
-
-
-def resolve_key(key: str) -> bool:
-    state = _load()
-    kept = [i for i in state["items"] if i["key"] != key]
-    changed = len(kept) != len(state["items"])
-    if changed:
-        state["items"] = kept
+    hit = False
+    for i in state["items"]:
+        if match(i) and i.get("status", PENDING) == PENDING:
+            i["status"], i["read_at"], hit = READ, time.time(), True
+    if hit:
         _save(state)
-    return changed
+    return hit
+
+
+def mark_read(item_id: int) -> bool:
+    return _mark(lambda i: i["id"] == item_id)
+
+
+def mark_read_key(key: str) -> bool:
+    return _mark(lambda i: i["key"] == key)

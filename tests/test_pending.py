@@ -49,3 +49,44 @@ def test_pending_tool_drops_sessions_that_no_longer_wait(monkeypatch):
     assert "Ana" in out and "ship it" in out and "hammer" not in out
     assert [i.kind for i in pending.items()] == ["slack"]
     assert "read: hammer" in server.tool_pending_items({"history": True})
+
+
+def test_thread_root_comes_from_the_permalink_or_the_message_itself():
+    assert slack_watch.thread_root({"ts": "9.0", "permalink":
+        "https://x.slack.com/archives/C1/p9?thread_ts=5.000100&cid=C1"}) == "5.000100"
+    assert slack_watch.thread_root({"ts": "9.0", "permalink": "https://x.slack.com/archives/C1/p9"}) == "9.0"
+
+
+import pytest
+
+
+@pytest.mark.asyncio
+async def test_new_replies_in_his_threads_are_reported_once(monkeypatch):
+    import time as _t
+    now = _t.time()
+    calls = []
+
+    async def fake_call(self, client, method, **params):
+        calls.append(method)
+        if method == "search.messages" and params["query"].startswith("from:"):
+            return {"messages": {"matches": [{"ts": f"{now - 60:.6f}", "user": "U1",
+                    "channel": {"id": "C1", "name": "ops"},
+                    "permalink": f"https://x/archives/C1/p1?thread_ts={now - 600:.6f}"}]}}
+        if method == "search.messages":
+            return {"messages": {"matches": []}}
+        if method == "conversations.replies":
+            return {"messages": [
+                {"ts": params["ts"], "user": "U2", "text": "root"},
+                {"ts": f"{now - 5:.6f}", "user": "U2", "text": "any news?"},
+                {"ts": f"{now - 4:.6f}", "user": "U1", "text": "mine"}]}
+        if method == "users.info":
+            return {"user": {"profile": {"display_name": "Ana"}}}
+        raise AssertionError(method)
+
+    monkeypatch.setattr(slack_watch.SlackWatcher, "_call", fake_call)
+    slack_watch._save_seen(now - 30)
+    w = slack_watch.SlackWatcher("t", None)
+    w.me = "U1"
+    found = await w.poll_once(None)
+    assert [(m.author, m.channel, m.thread, m.text) for m in found] == [("Ana", "ops", True, "any news?")]
+    assert await w.poll_once(None) == []          # not again next minute

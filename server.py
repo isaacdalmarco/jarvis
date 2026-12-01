@@ -1332,8 +1332,12 @@ async def _on_slack_mention(m) -> None:
     author = _plain_phrase(m.author, "someone")
     where = ("a direct message" if m.channel == "a direct message"
              else _plain_phrase(m.channel, "a channel"))
-    summary = (f"New direct message from {author}" if where == "a direct message"
-               else f"New message from {author} in {where}")
+    if where == "a direct message":
+        summary = f"New direct message from {author}"
+    elif m.thread:
+        summary = f"New reply from {author} in a thread in {where}"
+    else:
+        summary = f"New message from {author} in {where}"
     item = pending.add("slack", f"slack:{m.channel_id}:{m.ts}", summary, text=m.text,
                        ref={"permalink": m.permalink})
     if item is None or speech is None:

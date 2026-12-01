@@ -1,9 +1,11 @@
 """
-slack_watch.py — polls Slack once a minute for direct messages to the user
-and messages that @-mention him himself (his own <@U…>, so @engineering and
-@here do not count).
+slack_watch.py — polls Slack once a minute for direct messages to the user,
+messages that @-mention him himself (his own <@U…>, so @engineering and
+@here do not count), and new replies in threads he is part of (he wrote in
+them, started them, or was mentioned in them in the last few days).
 
-Uses a Slack USER token (SLACK_USER_TOKEN, scopes search:read and users:read)
+Uses a Slack USER token (SLACK_USER_TOKEN, scopes search:read, users:read,
+and channels:history / groups:history / im:history / mpim:history for threads)
 with the Web API directly: the brain's Slack MCP is for when he asks, and a
 model turn every minute just to look would cost far more than one HTTP call.
 """
@@ -12,6 +14,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
+from urllib.parse import parse_qs, urlparse
 from dataclasses import dataclass
 from typing import Awaitable, Callable, Optional
 
@@ -32,6 +36,18 @@ class Mention:
     author: str
     text: str
     permalink: str
+    thread: bool = False   # a reply in one of his threads, not a mention or DM
+
+
+THREAD_DAYS = 3        # how far back a thread he was in still counts
+THREADS_MAX = 15       # ponytail: one conversations.replies call each per minute; Slack allows ~50
+
+
+def thread_root(m: dict) -> Optional[str]:
+    """The thread a search match belongs to: its permalink's thread_ts, or
+    its own ts (a top-level message is the root of any thread under it)."""
+    q = parse_qs(urlparse(m.get("permalink") or "").query)
+    return (q.get("thread_ts") or [None])[0] or m.get("ts")
 
 
 def _seen_path():
@@ -113,6 +129,10 @@ class SlackWatcher:
             got = await self._call(client, "search.messages", query=query,
                                    sort="timestamp", sort_dir="desc", count=20)
             matches += (got.get("messages") or {}).get("matches") or []
+        # Threads he is in: ones he wrote in, plus ones he was mentioned in.
+        mine = await self._call(client, "search.messages", query=f"from:<@{self.me}>",
+                                sort="timestamp", sort_dir="desc", count=20)
+        involved = ((mine.get("messages") or {}).get("matches") or []) + list(matches)
         body = {"messages": {"matches": matches}}
         newest = max((float(m.get("ts", 0)) for m in
                       (body.get("messages") or {}).get("matches") or []), default=0.0)
@@ -122,9 +142,48 @@ class SlackWatcher:
         for m in (body.get("messages") or {}).get("matches") or []:
             await self._name(client, m.get("user", ""))
         found = parse_matches(body, self.me, after, self.names)
+        found += await self._thread_replies(client, involved, after,
+                                            {(m.channel_id, m.ts) for m in found})
+        found.sort(key=lambda x: float(x.ts))
         if found:
-            _save_seen(float(found[-1].ts))
+            _save_seen(max(after, float(found[-1].ts)))
         return found
+
+    async def _thread_replies(self, client, involved: list[dict], after: float,
+                              already: set) -> list[Mention]:
+        cutoff = time.time() - THREAD_DAYS * 86400
+        threads: dict[tuple[str, str], str] = {}
+        for m in involved:
+            ch = m.get("channel") or {}
+            root = thread_root(m)
+            try:
+                recent = float(m.get("ts", 0)) >= cutoff
+            except (TypeError, ValueError):
+                recent = False
+            if ch.get("id") and root and recent and not (ch.get("is_im") or ch.get("is_mpim")):
+                threads.setdefault((ch["id"], root), ch.get("name") or "a channel")
+        out = []
+        for (channel_id, root), name in list(threads.items())[:THREADS_MAX]:
+            try:
+                got = await self._call(client, "conversations.replies", channel=channel_id,
+                                       ts=root, oldest=f"{after:.6f}", limit=50)
+            except Exception as e:
+                log.info("slack thread read skipped: %s", e)
+                continue
+            for r in got.get("messages") or []:
+                try:
+                    ts = float(r.get("ts", 0))
+                except (TypeError, ValueError):
+                    continue
+                if (ts <= after or r.get("user") == self.me or r.get("ts") == root
+                        or (channel_id, r.get("ts")) in already):
+                    continue
+                already.add((channel_id, r.get("ts")))
+                await self._name(client, r.get("user", ""))
+                out.append(Mention(ts=r["ts"], channel_id=channel_id, channel=name,
+                                   author=self.names.get(r.get("user", ""), "someone"),
+                                   text=r.get("text") or "", permalink="", thread=True))
+        return out
 
     async def run(self) -> None:
         async with httpx.AsyncClient() as client:

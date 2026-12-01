@@ -91,6 +91,12 @@ ALLOWED_TOOLS = [
     # WEB_CONTENT_TOOLS below and server.py's `_untrusted_content_refusal`.
     "WebSearch",
     "WebFetch",
+    # Lets the CLI defer the user's MCP tools: their schemas load only when
+    # the brain searches for one. Without it every tool is inlined on every
+    # turn — measured, the Better Stack server alone was 460k input tokens
+    # with it absent and 31k with it present, which rotated the brain at
+    # every turn ("my language systems are still starting").
+    "ToolSearch",
 ]
 
 # JARVIS ships connected to nothing, and the user brings their own MCP servers

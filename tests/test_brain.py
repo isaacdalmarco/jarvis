@@ -74,7 +74,7 @@ def test_command_has_exact_flags(tmp_path):
         "mcp__jarvis__project_note,mcp__jarvis__write_journal,"
         # The CLI's own two, and the only built-ins here: without them JARVIS
         # can read a page he was given the address of and find nothing.
-        "WebSearch,WebFetch")
+        "WebSearch,WebFetch,ToolSearch")
     assert cmd[cmd.index("--tools") + 1] == ",".join(brain.ALLOWED_TOOLS), (
         "the pin above IS ALLOWED_TOOLS — a name that appears in one and not "
         "the other means the list this test guards is no longer the list the "

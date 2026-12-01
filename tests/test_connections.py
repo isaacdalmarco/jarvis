@@ -333,7 +333,7 @@ def test_the_static_allowlist_still_names_only_jarvis_and_the_two_web_tools():
     here, where a coding tool could drift in beside them."""
     import brain
     assert {t for t in brain.ALLOWED_TOOLS if not t.startswith("mcp__")} == \
-        {"WebSearch", "WebFetch"}
+        {"WebSearch", "WebFetch", "ToolSearch"}   # ToolSearch: deferred MCP schemas only
     assert all(t.startswith("mcp__jarvis__") for t in brain.ALLOWED_TOOLS
                if t.startswith("mcp__"))
 

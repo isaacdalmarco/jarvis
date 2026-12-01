@@ -68,7 +68,9 @@ def test_those_two_are_the_only_built_ins_on_the_allowlist():
     tools, and no coding tool (Bash, Write, Edit) is ever reachable."""
     import brain
     built_ins = {t for t in brain.ALLOWED_TOOLS if not t.startswith("mcp__")}
-    assert built_ins == {"WebSearch", "WebFetch"}
+    # ToolSearch only loads tool schemas so MCP tools can be deferred; it
+    # reads nothing and writes nothing.
+    assert built_ins == {"WebSearch", "WebFetch", "ToolSearch"}
 
 
 # --- knowing that the web has been read -----------------------------------

@@ -63,7 +63,7 @@ def test_command_has_exact_flags(tmp_path):
         "mcp__jarvis__open_in_browser,mcp__jarvis__open_in_terminal,"
         "mcp__jarvis__terminal_tabs,mcp__jarvis__open_terminal_tab,"
         "mcp__jarvis__pending_items,mcp__jarvis__resolve_pending,mcp__jarvis__add_pending,"
-        "mcp__jarvis__github_read,mcp__jarvis__github_act,"
+        "mcp__jarvis__github_read,mcp__jarvis__github_act,mcp__jarvis__voice_usage,"
         "mcp__jarvis__read_page,mcp__jarvis__look_at_page,"
         "mcp__jarvis__what_is_on_screen,mcp__jarvis__look_at_screen,"
         "mcp__jarvis__github_repo,"

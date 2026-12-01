@@ -6520,6 +6520,29 @@ def tool_usage_status(args: dict) -> str:
 
 
 TOOL_HANDLERS["usage_status"] = tool_usage_status
+
+
+async def tool_voice_usage(args: dict) -> str:
+    """ElevenLabs characters used today, and what is left of the period."""
+    if not ELEVENLABS_API_KEY:
+        return "There's no ElevenLabs key set, sir."
+    u = await tts.usage_today(api_key=ELEVENLABS_API_KEY)
+    if u is None:
+        return "ElevenLabs wouldn't tell me, sir — the key may not be allowed to read usage."
+    left = max(0, u.limit - u.used)
+    today = (f"{u.today:,} characters today" if u.today is not None
+             else "today's figure isn't available to this key")
+    when = ""
+    if u.resets_at:
+        when = f", resetting {datetime.fromtimestamp(u.resets_at).strftime('%B %d')}"
+    return (f"Voice: {today}; {u.used:,} of {u.limit:,} this period, "
+            f"{left:,} left{when}.")
+
+
+TOOL_HANDLERS["voice_usage"] = tool_voice_usage
+TAINT_EXEMPT_TOOLS["voice_usage"] = (
+    "it reports four numbers and a date from the user's own ElevenLabs "
+    "account; no text from anybody reaches the brain")
 # It reads a file and says what it found. "How much have I used" must not
 # depend on who is talking, so it is deliberately NOT an acting tool.
 

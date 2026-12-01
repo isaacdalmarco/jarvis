@@ -587,6 +587,14 @@ TOOL_SPECS = [
         },
     },
     {
+        "name": "voice_usage",
+        "description": (
+            "How much of the ElevenLabs voice quota JARVIS has used: characters "
+            "today, used and left this billing period, and when it resets. "
+            "Use it when the user asks about ElevenLabs, voice or TTS usage."),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
         "name": "enable_session_inbox",
         "description": (
             "Set the user's Claude Code sessions to accept messages from you "

@@ -59,3 +59,55 @@ async def test_empty_text_or_missing_key_short_circuits():
         assert await tts.synthesize_chunk("   ", api_key="k", voice_id="v", client=c) is None
         assert await tts.synthesize_chunk("hi", api_key="", voice_id="v", client=c) is None
     assert calls == []
+
+
+def _usage_client(stats_status=200):
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET" and request.headers.get("xi-api-key") == "k"
+        if request.url.path.endswith("/user/subscription"):
+            return httpx.Response(200, json={"character_count": 41000, "character_limit": 100000,
+                                             "next_character_count_reset_unix": 1798000000})
+        if request.url.path.endswith("/usage/character-stats"):
+            assert int(request.url.params["start_unix"]) < int(request.url.params["end_unix"])
+            if stats_status != 200:
+                return httpx.Response(stats_status, json={"detail": "missing_permissions"})
+            return httpx.Response(200, json={"time": [1, 2], "usage": {"All": [1200, 340]}})
+        return httpx.Response(404)
+    return _client(handler)
+
+
+@pytest.mark.asyncio
+async def test_usage_today_reads_the_day_and_the_period():
+    import tts
+    async with _usage_client() as c:
+        u = await tts.usage_today(api_key="k", client=c)
+    assert (u.today, u.used, u.limit, u.resets_at) == (1540, 41000, 100000, 1798000000.0)
+
+
+@pytest.mark.asyncio
+async def test_a_key_that_cannot_read_stats_still_reports_the_period():
+    import tts
+    async with _usage_client(stats_status=401) as c:
+        u = await tts.usage_today(api_key="k", client=c)
+    assert u.today is None and u.used == 41000
+
+
+@pytest.mark.asyncio
+async def test_a_refused_subscription_read_is_none():
+    import tts
+    async with _client(lambda req: httpx.Response(401)) as c:
+        assert await tts.usage_today(api_key="k", client=c) is None
+
+
+@pytest.mark.asyncio
+async def test_the_tool_says_today_and_what_is_left(monkeypatch):
+    import server, tts
+    monkeypatch.setattr(server, "ELEVENLABS_API_KEY", "k")
+
+    async def fake(**kw):
+        return tts.VoiceUsage(today=1540, used=41000, limit=100000, resets_at=None)
+
+    monkeypatch.setattr(tts, "usage_today", fake)
+    out = await server.tool_voice_usage({})
+    assert out == "Voice: 1,540 characters today; 41,000 of 100,000 this period, 59,000 left."
+    assert "voice_usage" not in server.ACTING_TOOLS and "voice_usage" in server.TAINT_EXEMPT_TOOLS

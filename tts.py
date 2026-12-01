@@ -67,3 +67,60 @@ async def synthesize_chunk(text: str, *, api_key: str, voice_id: str,
     if not buf:
         return None
     return SynthResult(bytes(buf), first if first is not None else 0.0, time.monotonic() - t0)
+
+
+ELEVENLABS_API = "https://api.elevenlabs.io/v1"
+
+
+@dataclass
+class VoiceUsage:
+    today: Optional[int]          # characters since local midnight; None if the key can't read stats
+    used: int                     # characters this billing period
+    limit: int                    # the period's character quota
+    resets_at: Optional[float]    # unix time the period resets
+
+
+async def usage_today(*, api_key: str, client: Optional[httpx.AsyncClient] = None,
+                      now: Optional[float] = None, timeout: float = 10.0) -> Optional[VoiceUsage]:
+    """Characters used today and the billing period's quota. Read-only.
+
+    The period figures come from /user/subscription; today's from
+    /usage/character-stats (daily buckets). A key restricted to text-to-speech
+    can be refused either: today's figure then comes back None, and a refused
+    subscription read returns None altogether.
+    """
+    if not api_key:
+        return None
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=timeout)
+    headers = {"xi-api-key": api_key}
+    try:
+        r = await client.get(f"{ELEVENLABS_API}/user/subscription", headers=headers, timeout=timeout)
+        if r.status_code != 200:
+            log.warning(f"elevenlabs subscription read: HTTP {r.status_code}")
+            return None
+        sub = r.json()
+        now = time.time() if now is None else now
+        midnight = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
+        today: Optional[int] = None
+        r = await client.get(f"{ELEVENLABS_API}/usage/character-stats", headers=headers,
+                             params={"start_unix": int(midnight * 1000), "end_unix": int(now * 1000)},
+                             timeout=timeout)
+        if r.status_code == 200:
+            usage = (r.json().get("usage") or {})
+            today = int(sum(sum(v) for v in usage.values() if isinstance(v, list)))
+        else:
+            log.warning(f"elevenlabs character-stats read: HTTP {r.status_code}")
+        reset = sub.get("next_character_count_reset_unix")
+        return VoiceUsage(today=today, used=int(sub.get("character_count") or 0),
+                          limit=int(sub.get("character_limit") or 0),
+                          resets_at=float(reset) if reset else None)
+    except (httpx.HTTPError, OSError, ValueError, TypeError) as e:
+        log.warning(f"elevenlabs usage read failed: {e}")
+        return None
+    finally:
+        if own:
+            try:
+                await client.aclose()
+            except Exception:
+                pass

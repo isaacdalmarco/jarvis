@@ -514,19 +514,16 @@ EXEMPT = {
 
     # --- session_watch BUILDS the names; it never speaks them ------------
     "session_watch._assign_folder_names": (
-        "the folder/topic half of `_assign_voice_names`, split out so a host "
-        "override can run after it; same argument as that entry"),
-    "server._puggyterm_voice_name": (
-        "it composes a voice name only from `_plain_phrase`-walled tab title "
-        "and workspace, and every speaker of a voice name walls it again "
-        "with `_said_name`"),
-    "session_watch._assign_voice_names": (
         "this module is the SOURCE of the foreign values, not a consumer of "
         "them: it reads the roster and composes a voice name. It imports "
         "neither `speech` nor anything that returns text to the brain. Every "
         "name it can emit is driven through the wall by "
         "test_no_real_voice_name_is_refused_by_the_wall, which is a stronger "
         "check than driving the composer would be"),
+    "server._puggyterm_voice_name": (
+        "it composes a voice name only from `_plain_phrase`-walled tab title "
+        "and workspace, and every speaker of a voice name walls it again "
+        "with `_said_name`"),
     "session_watch._name_by_topic": (
         "one of the three naming rules `_assign_voice_names` composes with; "
         "same argument, and its output is in the sweep that test drives"),

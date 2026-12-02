@@ -319,6 +319,10 @@ class BrainConfig:
     # Directories whose CLAUDE.md the brain carries as background, e.g. the
     # user's main work repo, so he answers with that project's context.
     context_dirs: list[Path] = field(default_factory=list)
+    # Claude in Chrome, full control of the user's real Chrome (JARVIS_BRAIN_CHROME).
+    # Its tools run inside the CLI, outside JARVIS's own acting-tool gates —
+    # an opt-in the user makes knowingly, off by default.
+    chrome: bool = False
     extra_args: list[str] = field(default_factory=list)
 
     @classmethod
@@ -331,6 +335,7 @@ class BrainConfig:
             turn_timeout=float(os.getenv("JARVIS_BRAIN_TURN_TIMEOUT", "90")),
             context_budget=int(os.getenv("JARVIS_BRAIN_CONTEXT_BUDGET", "120000")),
             user_name=os.getenv("USER_NAME", ""),
+            chrome=os.getenv("JARVIS_BRAIN_CHROME", "").lower() in ("1", "true", "yes"),
             context_dirs=[Path(d.strip()).expanduser()
                           for d in os.getenv("JARVIS_CONTEXT_DIRS", "").split(",") if d.strip()],
         )
@@ -792,13 +797,16 @@ class Brain:
             "--verbose", "--include-partial-messages",
             "--model", c.model, "--effort", c.effort, "--name", "jarvis",
             "--setting-sources", "project", "--strict-mcp-config",
-            "--tools", ",".join(granted_tools(c.connections)),
+            "--tools", ",".join(granted_tools(c.connections)
+                                + (["mcp__claude-in-chrome"] if c.chrome else [])),
             "--settings", json.dumps({"crossSessionInbound": "accept"}),
             "--dangerously-skip-permissions",
             "--append-system-prompt", self.launch_prompt(),
         ]
         if c.mcp_config:
             cmd += ["--mcp-config", str(c.mcp_config)]
+        if c.chrome:
+            cmd.append("--chrome")
         cmd += list(c.extra_args)
         return cmd
 

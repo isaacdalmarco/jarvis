@@ -13,6 +13,7 @@ def _never_spawn_a_real_brain(monkeypatch):
     # The developer's real Slack token (from .env) must never start a live
     # poller under test: no network, and no race against the real roster.
     monkeypatch.setenv("SLACK_USER_TOKEN", "")   # empty, so server.py loading .env cannot fill it
+    monkeypatch.setenv("JARVIS_BRAIN_CHROME", "")  # nor the developer's Chrome opt-in
     # The developer's own PuggyTerm must not decide what a test can steer.
     import puggyterm
     monkeypatch.setattr(puggyterm, "installed", lambda: False)

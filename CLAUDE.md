@@ -170,6 +170,9 @@ JARVIS builds**. It is only this repository's own copies that are gone.
 - `SLACK_USER_TOKEN` (optional) — Slack user token (search:read, users:read,
   *:history); polled once a minute for DMs, @-mentions of the user, and new
   replies in threads he is in (`slack_watch.py`)
+- `JARVIS_BRAIN_CHROME` (optional, default off) — start the brain with
+  `--chrome` and grant `mcp__claude-in-chrome`: full control of the user's real
+  Chrome, outside JARVIS's own acting-tool gates
 - `USER_NAME` (optional) — Your name for JARVIS to use
 - `JARVIS_DATA_DIR` (optional) — Where JARVIS writes everything: the SQLite
   database, memory Markdown, usage.json, the tool token. Defaults to `data/`

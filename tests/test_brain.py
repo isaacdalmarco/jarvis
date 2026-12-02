@@ -1043,3 +1043,13 @@ def test_the_window_is_the_last_api_call_not_the_turns_sum(tmp_path):
     b._handle({"type": "result", "subtype": "success",
                "usage": {"input_tokens": 6, "cache_read_input_tokens": 15815}}, proc)
     assert t.context_tokens() == 10026
+
+
+
+def test_chrome_is_off_unless_asked_for_and_then_fully_granted(tmp_path):
+    import brain
+    off = brain.Brain(_config(tmp_path)).command()
+    assert "--chrome" not in off and "claude-in-chrome" not in " ".join(off)
+    on = brain.Brain(_config(tmp_path, chrome=True)).command()
+    assert "--chrome" in on
+    assert "mcp__claude-in-chrome" in on[on.index("--tools") + 1].split(",")

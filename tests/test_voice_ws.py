@@ -297,3 +297,17 @@ def test_a_pause_mid_sentence_is_one_turn_after_the_reply_delay(client, monkeypa
                      limit=30)
         assert time.monotonic() - t0 >= 0.4
         assert [t for t, _ in server.brain_instance.turns] == ["open a session in command center"]
+
+
+def test_wake_word_gates_what_he_takes(client, monkeypatch):
+    import time
+    monkeypatch.setenv("JARVIS_WAKE_WORD", "1")
+    c, server = client
+    server._last_greeting_time = time.time()
+    with c.websocket_connect("/ws/voice") as ws:
+        ws.receive_json(); ws.receive_json()
+        ws.send_json({"type": "transcript", "text": "talking to someone else", "isFinal": True})
+        ws.send_json({"type": "interim", "text": "jarvis"})          # window opens on the interim
+        ws.send_json({"type": "transcript", "text": "what time is it", "isFinal": True})
+        _drain_until(ws, lambda m: m["type"] == "audio" and m["text"].startswith("Echo:"), limit=30)
+        assert [t for t, _ in server.brain_instance.turns] == ["what time is it"]

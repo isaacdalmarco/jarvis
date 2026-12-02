@@ -492,6 +492,18 @@ def _reply_delay_sec() -> float:
     except ValueError:
         return 1.5
 
+# Wake word: with JARVIS_WAKE_WORD on, he only takes what is said with
+# "Jarvis" in it, or within WAKE_WINDOW_SEC of his own voice ending (a reply
+# or a notification) or of the last "Jarvis". Checked on interims, so the
+# window opens the instant Chrome hears the word — no extra latency.
+WAKE_WINDOW_SEC = 10.0
+_WAKE_RE = re.compile(r"\b(jarvis|jarvis's|jervis|javis|jarvas|jarves)\b", re.I)
+
+
+def _wake_word_on() -> bool:
+    return os.getenv("JARVIS_WAKE_WORD", "").lower() in ("1", "true", "yes")
+
+
 voice_clients: set[WebSocket] = set()
 brain_instance: Optional[Brain] = None
 speech: Optional[SpeechScheduler] = None
@@ -7062,6 +7074,19 @@ async def voice_handler(ws: WebSocket):
     log.info("Voice WebSocket connected")
     heard: list[str] = []            # his words, waiting out _reply_delay_sec()
     reply_timer: Optional[asyncio.Task] = None
+    awake_until = 0.0                # wake word: listening until this monotonic time
+
+    def _awake(text: str) -> bool:
+        """Wake-word gate. Off: always True. On: the word itself (re-opens the
+        window), his voice playing or just ended, or a sentence already started."""
+        nonlocal awake_until
+        if not _wake_word_on():
+            return True
+        now = time.monotonic()
+        if _WAKE_RE.search(text):
+            awake_until = now + WAKE_WINDOW_SEC
+            return True
+        return bool(heard) or now < awake_until or getattr(speech, "_speaking", False)
 
     async def _reply_after_quiet() -> None:
         await asyncio.sleep(_reply_delay_sec())
@@ -7130,6 +7155,8 @@ async def voice_handler(ws: WebSocket):
                 # live and the recogniser is working, and that whatever went
                 # wrong happened after this point.
                 text = str(msg.get("text", ""))
+                if not _awake(text):
+                    continue
                 log.info("mic-hears: %s", text[-70:])
                 await speech.user_interim(text)
                 if heard:
@@ -7140,11 +7167,15 @@ async def voice_handler(ws: WebSocket):
                     # raises it and nothing else here does: {"idx": 1e999}
                     # escaped the handler and dropped the connection.
                     await speech.played(int(msg["utt"]), int(msg["idx"]))
+                    awake_until = max(awake_until, time.monotonic() + WAKE_WINDOW_SEC)
                 except (KeyError, TypeError, ValueError, OverflowError):
                     pass
             elif kind == "transcript" and msg.get("isFinal"):
                 text = apply_speech_corrections(str(msg.get("text", "")).strip())
                 if not text:
+                    continue
+                if not _awake(text):
+                    log.info(f"User (no wake word, ignored): {text}")
                     continue
                 verdict = await speech.user_final(text)
                 if verdict == "replay":

@@ -14,6 +14,7 @@ def _never_spawn_a_real_brain(monkeypatch):
     # poller under test: no network, and no race against the real roster.
     monkeypatch.setenv("SLACK_USER_TOKEN", "")   # empty, so server.py loading .env cannot fill it
     monkeypatch.setenv("JARVIS_BRAIN_CHROME", "")  # nor the developer's Chrome opt-in
+    monkeypatch.setenv("JARVIS_WAKE_WORD", "")    # nor the wake word
     # The developer's own PuggyTerm must not decide what a test can steer.
     import puggyterm
     monkeypatch.setattr(puggyterm, "installed", lambda: False)

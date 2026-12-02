@@ -162,6 +162,10 @@ JARVIS builds**. It is only this repository's own copies that are gone.
   rejection is not enough with a given microphone
 - `JARVIS_REPLY_DELAY` (optional, default `1.5`) — seconds of quiet after the
   user's last words before a turn starts; finals inside it are joined
+- `JARVIS_WAKE_WORD` (optional, default off) — only take speech that says
+  "Jarvis", or comes within 10 s of his own voice ending (reply or
+  notification) or of the last "Jarvis". Detected on interim results, so it
+  adds no delay
 - `ELEVENLABS_API_KEY` (required) — ElevenLabs TTS
 - `ELEVENLABS_VOICE_ID` (optional) — ElevenLabs voice ID
 - `ELEVENLABS_MODEL_ID` (optional, default `eleven_flash_v2_5`) — ElevenLabs model

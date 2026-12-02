@@ -132,3 +132,15 @@ async def test_his_own_reply_marks_earlier_messages_read():
     pending.add("slack", "slack:C1:30.0", "Newer", ref={"conv": "C1:", "ts": 30.0})
     await server._on_slack_answered("C1:", 20.0)
     assert [i.summary for i in pending.items()] == ["Newer"]
+
+
+def test_list_is_newest_ten_and_one_item_reads_whole():
+    import server, pending
+    for n in range(15):
+        pending.add("slack", f"k{n}", f"msg {n}", text=f"body {n} " + "x" * 300)
+    out = server.tool_pending_items({})
+    assert "msg 14" in out and "msg 5" in out and "msg 4" not in out
+    assert "newest 10 of 15" in out
+    last = pending.items()[-1]
+    full = server.tool_pending_items({"id": last.id})
+    assert "body 14" in full and "x" * 300 in full

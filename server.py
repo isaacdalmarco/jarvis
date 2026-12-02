@@ -1318,7 +1318,7 @@ def _with_offer_context(text: str) -> str:
     item_id, line, _ = _last_offer
     _last_offer = None
     return (f"(You just asked him, aloud: {line} It is pending item {item_id}; "
-            f"pending_items has the content.) {text}")
+            f"pending_items with id={item_id} has its full content.) {text}")
 
 
 async def _offer_finished_question(session: dict) -> None:
@@ -5158,6 +5158,10 @@ def _session_still_needs_you(session_id) -> bool:
     return s is not None and s.state == session_watch.NEEDS_YOU
 
 
+PENDING_SHOWN = 10
+PENDING_PREVIEW = 80      # list preview; the full text is pending_items(id=…)
+
+
 def tool_pending_items(args: dict) -> str:
     """The user's log: pending entries, or with history=true the recent
     read ones too. Each with id, status and content."""
@@ -5165,16 +5169,30 @@ def tool_pending_items(args: dict) -> str:
     for it in pending.items(pending.PENDING):
         if it.kind == "session_needs" and not _session_still_needs_you(it.ref.get("session_id")):
             pending.mark_read(it.id)      # answered elsewhere since: nothing left to do
-    shown = pending.items(None if args.get("history") else pending.PENDING)
-    if args.get("history"):
-        shown = shown[-30:]
+    if args.get("id") is not None:
+        # One entry, whole: an offer he just said yes to must never be the
+        # part of a long list that the result cap cut off.
+        try:
+            want = int(args["id"])
+        except (TypeError, ValueError):
+            return "Which item, sir?"
+        it = next((i for i in pending.items(None) if i.id == want), None)
+        if it is None:
+            return "There is no such item, sir."
+        return _wrap_untrusted("pending", f"[{it.id}] {it.status}: {it.summary}\n{it.text}")
+    every = pending.items(None if args.get("history") else pending.PENDING)
+    # Newest first, last PENDING_SHOWN only: oldest-first put the item just
+    # offered past the result cap ("item 51 was cut off").
+    shown = every[::-1][:PENDING_SHOWN]
     lines = []
+    if len(every) > len(shown):
+        lines.append(f"(newest {len(shown)} of {len(every)} shown)")
     for it in shown:
         age = int((now - it.created) // 60)
         when = f"{age} min ago" if age < 120 else f"{age // 60} h ago"
         lines.append(f"[{it.id}] {it.status}: {it.summary} ({when})")
         if it.text and it.status == pending.PENDING:
-            lines.append("    " + " ".join(it.text.split())[:600])
+            lines.append("    " + " ".join(it.text.split())[:PENDING_PREVIEW])
     if not lines:
         return "Nothing pending, sir."
     # Slack messages and session transcripts: other people's words.

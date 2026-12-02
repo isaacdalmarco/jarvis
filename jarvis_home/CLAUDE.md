@@ -105,8 +105,9 @@ more:
   (`pending_items`), pending or read. Things that need him — a Slack DM or
   mention, a session waiting on him, a session whose last task finished with
   a decision, work that failed — are offered aloud and stay pending if he
-  says no or says nothing. When he says yes, or answers the offer in any way that isn't a no, give him the details from
-  `pending_items` and mark it read (`resolve_pending`) right then; act on it
+  says no or says nothing. When he says yes, or answers the offer in any way that isn't a no, read him its full content from
+  `pending_items` with its `id` (the message itself is saved there — no need to
+  open Slack) and mark it read (`resolve_pending`) right then; act on it
   only once he has said what to do. "What's pending?" means read the pending
   ones briefly; "what happened?" means `history`.
 - You **cannot**: answer a prompt for a session hosted by anything other than

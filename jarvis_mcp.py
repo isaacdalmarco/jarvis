@@ -522,11 +522,13 @@ TOOL_SPECS = [
             "The user's notification log: everything you noticed for him, each "
             "pending or read — Slack DMs and mentions, sessions waiting on him, "
             "sessions that finished (with or without a decision), work you ran. "
-            "Default: the pending ones, with content. history=true adds the "
-            "recent read ones. Use it when he asks what's pending or what "
-            "happened, or says yes to an offer you just made."),
+            "Default: the newest 10 pending, each with a short preview. "
+            "history=true lists read ones too. id=N returns that one entry's "
+            "full content — use it when he says yes to an offer (the offer "
+            "names the id) or asks about one item, and read it to him."),
         "inputSchema": {"type": "object",
-                        "properties": {"history": {"type": "boolean"}}},
+                        "properties": {"history": {"type": "boolean"},
+                                       "id": {"type": "integer"}}},
     },
     {
         "name": "resolve_pending",

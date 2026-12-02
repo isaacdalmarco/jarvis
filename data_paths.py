@@ -101,6 +101,7 @@ def connections_seed_path() -> Path:
 # crash: it silently marks that release's users "edited", and they receive no
 # further improvement.
 KNOWN_TEMPLATE_HASHES = frozenset({
+    "e74c3c3176363157eb7eed81b5164d411a937c0d6c5545714a4e9415ce7d8d9b",  # answer completely, infer, no "shall I read it?"
     "53bb59cfaa931cda4bfe0a4d65f4ffb78f50a4670d0f1cf9acc8ff5e045a46b8",  # Chrome
     "45b0f5c7a9bc412a27dd9a05d470233a063aae7837fd22bfc8740aa2ada6a5bf",  # steer prefix: Sent by JARVIS
     "a01a5587bb6f2e0f286edce0d3a9abf3d8f59cfdb4e0147fcc1a56b45933cae5",  # GitHub via gh

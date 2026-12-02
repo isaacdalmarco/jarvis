@@ -597,6 +597,11 @@ EXEMPT = {
     "slack_watch._call": (
         "the error string goes into an exception that the poll loop logs; "
         "it is never spoken and never reaches the brain"),
+    "slack_watch.poll_once": (
+        "it returns Mention records built by `parse_matches` and "
+        "`_thread_replies` and folded by `collapse`; nothing it touches is "
+        "spoken or reaches the brain except through `_on_slack_mention`'s "
+        "walls and the pending list's untrusted block"),
     "slack_watch._thread_replies": (
         "it builds Mention records like `parse_matches` and returns them; "
         "`_on_slack_mention` walls author and channel with `_plain_phrase` "

@@ -37,6 +37,32 @@ class Mention:
     text: str
     permalink: str
     thread: bool = False   # a reply in one of his threads, not a mention or DM
+    conv: str = ""         # the conversation: "<channel>:<thread root or ''>"
+    count: int = 1         # messages folded into this one notification
+
+
+def conv_key(channel_id: str, root: Optional[str]) -> str:
+    return f"{channel_id}:{root or ''}"
+
+
+def _permalink_thread(m: dict) -> Optional[str]:
+    return (parse_qs(urlparse(m.get("permalink") or "").query).get("thread_ts") or [None])[0]
+
+
+def collapse(found: list["Mention"], my_last: dict[str, float]) -> list["Mention"]:
+    """Drop what he has already answered (he wrote in that conversation after
+    it arrived), and fold several messages in one conversation into a single
+    notification — the latest, carrying how many there were."""
+    by_conv: dict[str, Mention] = {}
+    for m in sorted(found, key=lambda x: float(x.ts)):
+        if my_last.get(m.conv, 0.0) > float(m.ts):
+            continue
+        prev = by_conv.get(m.conv)
+        if prev:
+            m.count = prev.count + 1
+            m.text = f"{prev.text}\n{m.text}"
+        by_conv[m.conv] = m
+    return sorted(by_conv.values(), key=lambda x: float(x.ts))
 
 
 THREAD_DAYS = 3        # how far back a thread he was in still counts
@@ -85,7 +111,8 @@ def parse_matches(body: dict, me: str, after: float, names: dict[str, str]) -> l
             ts=m["ts"], channel_id=ch.get("id", ""),
             channel="a direct message" if is_dm else (ch.get("name") or "a channel"),
             author=names.get(m.get("user", ""), m.get("username") or "someone"),
-            text=m.get("text") or "", permalink=m.get("permalink") or ""))
+            text=m.get("text") or "", permalink=m.get("permalink") or "",
+            conv=conv_key(ch.get("id", ""), _permalink_thread(m))))
     seen, unique = set(), []
     for x in sorted(out, key=lambda x: float(x.ts)):
         if (x.channel_id, x.ts) not in seen:
@@ -96,10 +123,13 @@ def parse_matches(body: dict, me: str, after: float, names: dict[str, str]) -> l
 
 class SlackWatcher:
     def __init__(self, token: str, on_mention: Callable[[Mention], Awaitable[None]],
-                 interval: float = 60.0):
+                 interval: float = 60.0,
+                 on_answered: Optional[Callable[[str, float], Awaitable[None]]] = None):
         self.token, self.on_mention, self.interval = token, on_mention, interval
+        self.on_answered = on_answered
         self.me: Optional[str] = None
         self.names: dict[str, str] = {}
+        self.my_last: dict[str, float] = {}   # conversation -> when he last wrote in it
 
     async def _call(self, client: httpx.AsyncClient, method: str, **params) -> dict:
         r = await client.get(API + method, params=params,
@@ -132,7 +162,17 @@ class SlackWatcher:
         # Threads he is in: ones he wrote in, plus ones he was mentioned in.
         mine = await self._call(client, "search.messages", query=f"from:<@{self.me}>",
                                 sort="timestamp", sort_dir="desc", count=20)
-        involved = ((mine.get("messages") or {}).get("matches") or []) + list(matches)
+        my_matches = (mine.get("messages") or {}).get("matches") or []
+        self.my_last = {}
+        for m in my_matches:
+            ch = m.get("channel") or {}
+            try:
+                ts = float(m.get("ts", 0))
+            except (TypeError, ValueError):
+                continue
+            k = conv_key(ch.get("id", ""), _permalink_thread(m))
+            self.my_last[k] = max(self.my_last.get(k, 0.0), ts)
+        involved = my_matches + list(matches)
         body = {"messages": {"matches": matches}}
         newest = max((float(m.get("ts", 0)) for m in
                       (body.get("messages") or {}).get("matches") or []), default=0.0)
@@ -144,10 +184,9 @@ class SlackWatcher:
         found = parse_matches(body, self.me, after, self.names)
         found += await self._thread_replies(client, involved, after,
                                             {(m.channel_id, m.ts) for m in found})
-        found.sort(key=lambda x: float(x.ts))
-        if found:
-            _save_seen(max(after, float(found[-1].ts)))
-        return found
+        newest_seen = max((float(m.ts) for m in found), default=after)
+        _save_seen(max(after, newest_seen))
+        return collapse(found, self.my_last)
 
     async def _thread_replies(self, client, involved: list[dict], after: float,
                               already: set) -> list[Mention]:
@@ -175,14 +214,19 @@ class SlackWatcher:
                     ts = float(r.get("ts", 0))
                 except (TypeError, ValueError):
                     continue
-                if (ts <= after or r.get("user") == self.me or r.get("ts") == root
+                key = conv_key(channel_id, root)
+                if r.get("user") == self.me:
+                    self.my_last[key] = max(self.my_last.get(key, 0.0), ts)
+                    continue
+                if (ts <= after or r.get("ts") == root
                         or (channel_id, r.get("ts")) in already):
                     continue
                 already.add((channel_id, r.get("ts")))
                 await self._name(client, r.get("user", ""))
                 out.append(Mention(ts=r["ts"], channel_id=channel_id, channel=name,
                                    author=self.names.get(r.get("user", ""), "someone"),
-                                   text=r.get("text") or "", permalink="", thread=True))
+                                   text=r.get("text") or "", permalink="", thread=True,
+                                   conv=key))
         return out
 
     async def run(self) -> None:
@@ -191,6 +235,9 @@ class SlackWatcher:
                 try:
                     for m in await self.poll_once(client):
                         await self.on_mention(m)
+                    if self.on_answered:
+                        for conv, ts in self.my_last.items():
+                            await self.on_answered(conv, ts)
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:      # a bad minute must not end the watch

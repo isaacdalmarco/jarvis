@@ -78,7 +78,7 @@ async def test_new_replies_in_his_threads_are_reported_once(monkeypatch):
             return {"messages": [
                 {"ts": params["ts"], "user": "U2", "text": "root"},
                 {"ts": f"{now - 5:.6f}", "user": "U2", "text": "any news?"},
-                {"ts": f"{now - 4:.6f}", "user": "U1", "text": "mine"}]}
+                {"ts": f"{now - 6:.6f}", "user": "U1", "text": "mine, before the new reply"}]}
         if method == "users.info":
             return {"user": {"profile": {"display_name": "Ana"}}}
         raise AssertionError(method)
@@ -90,3 +90,45 @@ async def test_new_replies_in_his_threads_are_reported_once(monkeypatch):
     found = await w.poll_once(None)
     assert [(m.author, m.channel, m.thread, m.text) for m in found] == [("Ana", "ops", True, "any news?")]
     assert await w.poll_once(None) == []          # not again next minute
+
+
+def _m(ts, conv="C1:", text="hi", author="Ana"):
+    return slack_watch.Mention(ts=ts, channel_id=conv.split(":")[0], channel="ops",
+                               author=author, text=text, permalink="", conv=conv)
+
+
+def test_answered_conversations_are_dropped_and_the_rest_folded():
+    found = [_m("10.0", "C1:", "a"), _m("11.0", "C1:", "b"),        # two in one conversation
+             _m("12.0", "C2:5.0", "c"),                              # he replied after this one
+             _m("13.0", "D1:", "d")]
+    out = slack_watch.collapse(found, my_last={"C2:5.0": 12.5})
+    assert [(m.conv, m.count, m.text) for m in out] == [("C1:", 2, "a\nb"), ("D1:", 1, "d")]
+
+
+@pytest.mark.asyncio
+async def test_one_conversation_is_offered_at_most_once_a_minute(monkeypatch):
+    import server
+    said = []
+
+    class Speech:
+        async def say(self, line, priority=None):
+            said.append(line)
+
+    monkeypatch.setattr(server, "speech", Speech())
+    monkeypatch.setattr(server, "_slack_spoken_at", {})
+    async def no_notify(*a): pass
+    monkeypatch.setattr(server, "_notify_needs_you", no_notify)
+    await server._on_slack_mention(_m("10.0", "C1:"))
+    await server._on_slack_mention(_m("20.0", "C1:"))
+    await server._on_slack_mention(_m("21.0", "C2:"))
+    assert len(said) == 2                       # C1 once, C2 once
+    assert len(pending.items()) == 3            # all of them still on the list
+
+
+@pytest.mark.asyncio
+async def test_his_own_reply_marks_earlier_messages_read():
+    import server
+    pending.add("slack", "slack:C1:10.0", "New message", ref={"conv": "C1:", "ts": 10.0})
+    pending.add("slack", "slack:C1:30.0", "Newer", ref={"conv": "C1:", "ts": 30.0})
+    await server._on_slack_answered("C1:", 20.0)
+    assert [i.summary for i in pending.items()] == ["Newer"]

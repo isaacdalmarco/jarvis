@@ -1328,20 +1328,34 @@ async def _offer_finished_question(session: dict) -> None:
         log.warning(f"finished-question offer failed: {e}")
 
 
+SLACK_SAME_CONVERSATION_SEC = 60.0
+_slack_spoken_at: dict[str, float] = {}      # conversation -> last time it was offered aloud
+
+
 async def _on_slack_mention(m) -> None:
     author = _plain_phrase(m.author, "someone")
     where = ("a direct message" if m.channel == "a direct message"
              else _plain_phrase(m.channel, "a channel"))
+    many = f"{_say_number(m.count)} new messages" if m.count > 1 else None
     if where == "a direct message":
-        summary = f"New direct message from {author}"
+        summary = (f"{many.capitalize()} from {author}" if many
+                   else f"New direct message from {author}")
     elif m.thread:
-        summary = f"New reply from {author} in a thread in {where}"
+        summary = (f"{many.capitalize()} in a thread in {where}, latest from {author}" if many
+                   else f"New reply from {author} in a thread in {where}")
     else:
-        summary = f"New message from {author} in {where}"
+        summary = (f"{many.capitalize()} in {where}, latest from {author}" if many
+                   else f"New message from {author} in {where}")
     item = pending.add("slack", f"slack:{m.channel_id}:{m.ts}", summary, text=m.text,
-                       ref={"permalink": m.permalink})
+                       ref={"permalink": m.permalink, "conv": m.conv, "ts": float(m.ts)})
     if item is None or speech is None:
         return
+    # One conversation is offered aloud at most once a minute; the rest is
+    # still on the list.
+    now = time.monotonic()
+    if now - _slack_spoken_at.get(m.conv, -1e9) < SLACK_SAME_CONVERSATION_SEC:
+        return
+    _slack_spoken_at[m.conv] = now
     line = f"{summary}, sir — shall I read it?"
     try:
         await speech.say(line, Priority.LOW)
@@ -1349,6 +1363,13 @@ async def _on_slack_mention(m) -> None:
     except Exception as e:
         log.warning(f"slack offer failed: {e}")
     await _notify_needs_you(f"Slack · {where}", f"{summary}.")
+
+
+async def _on_slack_answered(conv: str, my_ts: float) -> None:
+    """He wrote in that conversation himself: what arrived before is dealt with."""
+    for it in pending.items(pending.PENDING):
+        if it.kind == "slack" and it.ref.get("conv") == conv and it.ref.get("ts", 0) < my_ts:
+            pending.mark_read(it.id)
 
 
 slack_task: Optional[asyncio.Task] = None
@@ -1639,7 +1660,8 @@ async def start_session_watcher() -> None:
     token = os.getenv("SLACK_USER_TOKEN", "").strip()
     if token:
         slack_task = asyncio.create_task(
-            slack_watch.SlackWatcher(token, _on_slack_mention).run())
+            slack_watch.SlackWatcher(token, _on_slack_mention,
+                                     on_answered=_on_slack_answered).run())
         log.info("slack watcher started")
 
 

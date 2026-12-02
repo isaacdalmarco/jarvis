@@ -231,6 +231,27 @@ def _clip(text, limit: int = MAX_TEXT) -> str | None:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+QUESTION_TEXT_MAX = 1500
+
+
+def _question_text(inp) -> str | None:
+    """The words of an AskUserQuestion (questions + option labels) or an
+    ExitPlanMode (its plan). Foreign text of any shape: never trusted, only
+    strings kept."""
+    if not isinstance(inp, dict):
+        return None
+    if isinstance(inp.get("plan"), str):
+        return "Plan for approval: " + inp["plan"]
+    parts = []
+    for q in inp.get("questions") or []:
+        if not isinstance(q, dict) or not isinstance(q.get("question"), str):
+            continue
+        labels = [o["label"] for o in q.get("options") or []
+                  if isinstance(o, dict) and isinstance(o.get("label"), str)]
+        parts.append(q["question"] + (" Options: " + "; ".join(labels) + "." if labels else ""))
+    return " ".join(parts) or None
+
+
 def recap_from(objs: list[dict]) -> Recap:
     """Reduce transcript lines to a recap. Unknown line types are ignored —
     19 types were observed on the live machine and only these five are used."""
@@ -258,6 +279,12 @@ def recap_from(objs: list[dict]) -> Recap:
                     # transcript, of any length and any shape, and it reaches
                     # a header line in `tool_session_detail`.
                     tools.append(_clip(block["name"]) or "")
+                    asked = _question_text(block.get("input"))
+                    if asked:
+                        # A question asked through a dialog tool has no text
+                        # block at all, so without this he saw "it asked
+                        # something" and could never say what.
+                        r.last_text = _clip(asked, QUESTION_TEXT_MAX)
     r.recent_tools = tools[-MAX_RECENT_TOOLS:]
     return r
 

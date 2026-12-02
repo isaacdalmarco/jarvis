@@ -7471,6 +7471,13 @@ if __name__ == "__main__":
     parser.add_argument("--ssl", action="store_true", help="Enable HTTPS with key.pem/cert.pem")
     args = parser.parse_args()
 
+    # The terminal's scrollback was the only copy of this log, so "why did he
+    # drop what I said" could not be read back afterwards. 5 MB x 3, rotated.
+    from logging.handlers import RotatingFileHandler
+    _fh = RotatingFileHandler(data_paths.data_dir() / "server.log", maxBytes=5_000_000, backupCount=3)
+    _fh.setFormatter(logging.Formatter("%(asctime)s [%(name)s] %(message)s"))
+    logging.getLogger().addHandler(_fh)
+
     # Auto-detect SSL certs
     cert_file = Path(__file__).parent / "cert.pem"
     key_file = Path(__file__).parent / "key.pem"

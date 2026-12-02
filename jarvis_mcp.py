@@ -76,10 +76,10 @@ TOOL_SPECS = [
     {
         "name": "steer_session",
         "description": (
-            "Send a message into a running Claude Code session, as if the user had "
-            "typed it. Rewrite what the user said into a clear instruction addressed "
-            "to that session: include the decision they made, and never add anything "
-            "they did not say. Returns as soon as the message is staged: JARVIS "
+            "Send a short message into a running Claude Code session. It arrives "
+            "as 'Sent by JARVIS: <message>' — the prefix is added for you, so "
+            "do not write it yourself. Keep it to one or two sentences: what the "
+            "user asked or decided, in plain words, nothing added. Returns as soon as the message is staged: JARVIS "
             "reads it back aloud and sends it when your turn ends, unless the user "
             "stops him. Say briefly that it is going out, then end your turn — do "
             "not call this twice for the same message. Cannot answer a permission "

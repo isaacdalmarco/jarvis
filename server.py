@@ -1657,6 +1657,10 @@ async def stop_session_watcher() -> None:
         slack_task = None
 
 
+# Every message JARVIS sends into a session says so, openly, at the front.
+STEER_PREFIX = "Sent by JARVIS: "
+
+
 # How long the staged-steer path waits for the turn utterance to finish
 # playing before it speaks. It is not a read-back budget: it exists only so a
 # client that has gone silent cannot pin the mouth forever.
@@ -3575,7 +3579,7 @@ async def _perform_steer(item: _StagedSteer) -> None:
             return
 
         outcome = await asyncio.to_thread(
-            session_steer.post_to_session, item.socket_path, item.prompt)
+            session_steer.post_to_session, item.socket_path, STEER_PREFIX + item.prompt)
         record(outcome)
         if outcome == session_steer.SENT:
             # SENT means the bytes left over the socket, nothing more: no

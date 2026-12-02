@@ -257,3 +257,20 @@ async def test_the_tool_is_honest_when_it_was_already_on(wired):
     _write(settings, {"crossSessionInbound": "accept"})
     out = await server.tool_enable_session_inbox({})
     assert "already" in out.lower()
+
+
+@pytest.mark.asyncio
+async def test_every_steer_says_it_was_sent_by_jarvis(wired, monkeypatch):
+    """Openly labelled at the front; the read-back speaks only the message."""
+    import session_steer
+    server, _settings = wired
+    sent = []
+    speech = _RecordingSpeech()
+    monkeypatch.setattr(server, "speech", speech)
+    monkeypatch.setattr(session_steer, "post_to_session",
+                        lambda path, prompt: sent.append(prompt) or session_steer.SENT)
+    await server._perform_steer(server._StagedSteer(
+        session_id="s1", voice_name="chitauri", project="chitauri",
+        prompt="use Postgres", socket_path="/tmp/x.sock"))
+    assert sent == ["Sent by JARVIS: use Postgres"]
+    assert not any("Sent by JARVIS" in line for line in speech.said)

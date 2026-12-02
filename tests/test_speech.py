@@ -1613,3 +1613,28 @@ async def test_the_quiet_room_bar_returns_once_his_audio_has_ended(h):
     await h.ack_all()
     await asyncio.sleep(0.05)
     assert not s.is_speaking
+
+
+def test_a_short_answer_to_his_question_is_not_echo():
+    """Live: "should the session remove option six or option one?" answered
+    "remove option one" — every word his, so it was dropped as echo."""
+    from speech import _Spoken, _tokens
+    s, t = _scheduler_with_clock()
+    q = "should the session remove option six or option one?"
+    s._recent.append(_Spoken(1, 0, set(_tokens(q)), t["now"] - 3.0, acked_at=t["now"] - 2.0, question=True))
+    assert s.classify("remove option one") == "speech"
+    assert s.classify("should the session remove option six") == "echo"   # long: still his voice
+
+
+def test_the_answer_allowance_needs_a_question():
+    s, t = _scheduler_with_clock()
+    _he_just_said(s, t, "the session will remove option one", acked_ago=2.0)
+    assert s.classify("remove option one") == "echo"
+
+
+def test_an_answer_inside_the_grace_is_still_echo():
+    from speech import _Spoken, _tokens
+    s, t = _scheduler_with_clock()
+    q = "remove option six or option one?"
+    s._recent.append(_Spoken(1, 0, set(_tokens(q)), t["now"] - 1.0, acked_at=t["now"] - 0.2, question=True))
+    assert s.classify("or option one") == "echo"

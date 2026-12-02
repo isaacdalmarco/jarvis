@@ -222,6 +222,11 @@ SHORT_ECHO_GRACE_SEC = 0.75
 # staging files" shares one word in three.
 ECHO_SHARE_WHILE_AUDIBLE = 0.5
 SHORT_UTTERANCE_TOKENS = 2
+# After he asks a question, the answer is naturally made of his own words:
+# "remove option six or option one?" -> "remove option one" was dropped as
+# echo (all three words his). Up to this many words, once the grace has
+# passed, count as the user answering.
+ANSWER_UTTERANCE_TOKENS = 4
 
 Synthesize = Callable[[str], Awaitable[Optional[bytes]]]
 Emit = Callable[[dict], Awaitable[None]]
@@ -348,6 +353,7 @@ class _Spoken:
     acked_at: Optional[float] = None
     expires_at: Optional[float] = None   # nobody will ever ack this; believe it
                                           # is playing only until here
+    question: bool = False               # the chunk ended in "?": a reply is expected
 
 
 class SpeechScheduler:
@@ -587,7 +593,9 @@ class SpeechScheduler:
         if recent:
             matching = sum(1 for t in toks if t in recent)
             if matching / len(toks) >= 0.7 and len(toks) - matching < 2:
-                if (len(toks) <= SHORT_UTTERANCE_TOKENS
+                limit = (ANSWER_UTTERANCE_TOKENS if self._recent and self._recent[-1].question
+                         else SHORT_UTTERANCE_TOKENS)
+                if (len(toks) <= limit
                         and self._since_last_ack() > SHORT_ECHO_GRACE_SEC):
                     return "speech"     # his word, but the user's mouth: see SHORT_ECHO_GRACE_SEC
                 return "echo"
@@ -1164,7 +1172,8 @@ class SpeechScheduler:
             async with self._emit_lock:
                 if u.cancelled:                 # a barge-in landed while we waited
                     break
-                spoken = _Spoken(u.id, idx, set(_tokens(chunk.text)), now)
+                spoken = _Spoken(u.id, idx, set(_tokens(chunk.text)), now,
+                                  question=chunk.text.rstrip().endswith("?"))
                 self._recent.append(spoken)
                 # Sequential playback: this chunk cannot end before the one
                 # before it could, plus its own length.
